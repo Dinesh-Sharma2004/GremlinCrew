@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util';
+
 // Match mutants by their full location and replacement, never the display snippet or Stryker's numeric id.
 function generateStableKey(location, mutatorName, replacement) {
   return JSON.stringify([
@@ -16,7 +18,21 @@ function extractOriginalExpression(source, { start, end }) {
   lines[0] = lines[0].slice(start.column - 1);
   return lines.join('\n');
 }
-export function describe(report, file) {
+export function describe(report, file, output = '') {
+  output = stripVTControlCharacters(output);
+  // Stryker 10 omits even the selected file when instrumentation yields zero mutants.
+  if (
+    report.files &&
+    !Array.isArray(report.files) &&
+    typeof report.files === 'object' &&
+    Object.keys(report.files).length === 0 &&
+    report.config?.mutate?.length === 1 &&
+    report.config.mutate[0] === file &&
+    /INFO ProjectReader Found 1 of \d+ file\(s\) to be mutated\./.test(output) &&
+    /INFO Instrumenter Instrumented 1 source file\(s\) with 0 mutant\(s\)/.test(output) &&
+    output.includes('INFO DryRunExecutor Initial test run succeeded.')
+  )
+    return [];
   const path = Object.keys(report.files).find((key) => key.replaceAll('\\', '/') === file);
   if (!path) throw Error('No Stryker result for ' + file);
   const { source, mutants } = report.files[path];

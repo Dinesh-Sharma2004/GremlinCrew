@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, cpSync, mkdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { git, initFixture } from '../src/process.mjs';
+import { processFile } from '../src/crew.mjs';
 import { pathToFileURL } from 'node:url';
 test('Real Stryker rejects a surviving comparison then catches it after an added test', async () => {
   const marker = 'ci-' + Date.now();
@@ -25,4 +27,31 @@ test('Real Stryker rejects a surviving comparison then catches it after an added
 });
 test('A failing simulated SonarQube gate elicits exactly two revisions', async () => {
   await import('../scripts/feedback-drill.mjs');
+});
+test('A probe must distinguish a survivor before the full suite and Stryker can verify it', async () => {
+  const id = 'deep-' + Date.now();
+  const dir = resolve('runs', id);
+  const target = join(dir, 'fixture');
+  mkdirSync(dir, { recursive: true });
+  cpSync(resolve('example'), target, { recursive: true });
+  initFixture(target);
+  const revision = git(target, 'rev-parse', 'HEAD');
+  const result = await processFile({
+    id,
+    target,
+    dir,
+    revision,
+    deep: true,
+    key: '100000000002',
+    item: { file: 'src/dispatch.js' },
+    author: async ({ before, feedback }) => {
+      assert.equal(before.length, 1);
+      return feedback.length ? [{ args: [17], expected: 'tomorrow' }] : [{ args: [16], expected: 'today' }];
+    },
+  });
+  assert.deepEqual(result.probes[0].trials, ['same result on both versions', 'distinguished']);
+  assert.equal(result.status, 'held');
+  assert.equal(result.passes, 3);
+  assert.equal(result.verdict.gains.length, 1);
+  assert.equal(git(target, 'status', '--porcelain'), '');
 });

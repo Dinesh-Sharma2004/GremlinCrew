@@ -29,12 +29,20 @@ For a reproducible third-party benchmark, clone the [ISC-licensed simple-statist
 git clone --depth 80 https://github.com/simple-statistics/simple-statistics.git ../GremlinTarget
 git -C ../GremlinTarget checkout cc130a5adac67d13fe775d98739b6692aaee379a
 npm run crew -- --target ../GremlinTarget --file src/approx_equal.js --id equality
-npm run crew -- --target ../GremlinTarget --id night-one --hours 8 --limit 104
+npm run crew -- --target ../GremlinTarget --id night-one --hours 8 --limit 104 --deep
 ```
 
-The single-file example checks the exact tolerance boundary. Author uses a targeted numeric hint for this comparison. The model picks the example values and expected result. General cases can be rejected if the model returns invalid output or fails to distinguish a mutation. The queue command ranks all eligible files. The hour setting is a maximum budget for starting more work. A file in progress can finish later. When work runs out, the program exits. No idle padding, generated timestamps or guaranteed six-hour claim. Schedule a single invocation with your OS scheduler if desired. Preserve the original log and review its start, end, interruptions and any failures before using it as evidence.
+The single-file example checks the exact tolerance boundary. Author uses a targeted numeric hint for this comparison. The model picks the example values and expected result. General cases can be rejected if the model returns invalid output or fails to distinguish a mutation. The queue command ranks all eligible files. The optional `--deep` flag enables per-survivor checks for local targets. The hour setting is a maximum budget for starting more work. A file in progress can finish later. When work runs out, the program exits. No idle padding, generated timestamps or guaranteed six-hour claim. Schedule a single invocation with your OS scheduler if desired. Preserve the original log and review its start, end, interruptions and any failures before using it as evidence.
 
 Use a new ID per new shift. Reissue an unchanged command with its original ID to resume. A PID lock prevents concurrent use. Target HEAD, folder, options and Sonar project must still match. A fresh run after a crash is useful for recovery evidence. Use a separate uninterrupted run for the six-hour challenge.
+
+## Investigate surviving mutations
+
+The standard mode requests one test design per eligible file. If Tirion runs out of output tokens, it gets one shorter prompt focused on one mutation. A second overflow rejects the proposal. Provider outages, missing results and process errors still fail the run. An empty Stryker file map is accepted only if the configured file matches and Stryker reports one selected file, zero mutants and a successful dry run.
+
+With `--deep`, each survivor of a supported function gets its own request and a separate checkpoint. A failed candidate can get one revision with feedback. A child process runs the proposed input against the original function and a copy with that exact Stryker replacement. Each call has a four-second timeout. For a documented void function that mutates its input array, the test observes the first argument after the call. Classes and data exports are skipped with a reason.
+
+Only cases that pass on the original and distinguish the mutant are eligible. The crew selects up to five distinct cases per file for full verification. The report shows each isolated outcome separately. Any inconclusive baseline, including a timeout, blocks that file even if a probe found a difference. The live log records `probe_result` events. The budget is checked between probes and files. A running check may finish later. Deep mode cannot publish or run the fixed demo.
 
 ## What gets executed
 

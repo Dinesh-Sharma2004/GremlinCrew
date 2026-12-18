@@ -7,6 +7,8 @@ import { design } from './designer.mjs';
 import { compile } from './author.mjs';
 import { describe, survived } from './gremlin.mjs';
 import { judge, guard } from './judge.mjs';
+import { createProbe, explore } from './probes.mjs';
+import { invalidProposal } from './retry.mjs';
 
 export function memo(dir, key, log) {
   return async function once(step, task) {
@@ -32,6 +34,8 @@ export async function processFile({
   dir,
   example,
   publish,
+  deep = false,
+  deadline = Infinity,
   author = design,
   afterStep,
 }) {
@@ -58,7 +62,11 @@ export async function processFile({
   };
   const receipt = () => read('judge');
   const stop = (row, status, reason) => ({ ...row, status, reason });
-  const measure = (step) => once(step, () => describe(mutate(work, file, join(dir, step)), file));
+  const measure = (step) =>
+    once(step, () => {
+      const { report, output } = mutate(work, file, join(dir, step));
+      return describe(report, file, output);
+    });
   async function scout() {
     checkout(target, work, revision, branch);
     if (existsSync(join(work, path))) throw Error('Generated test path is already occupied');
@@ -70,9 +78,20 @@ export async function processFile({
     log('mutants', { count: before.length, survivors: before.filter(survived).length });
     return before;
   }
+  const inconclusive = (before) => before.some((m) => !survived(m) && m.status !== 'Killed');
+  async function investigate(before) {
+    const source = readFileSync(join(work, file), 'utf8');
+    const probe = createProbe({ dir, work, file, source });
+    const result = await explore({ author, source, file, before, once, log, deadline, probe });
+    log('investigation', { probed: result.probes.length, cases: result.cases.length });
+    if (result.error || inconclusive(before)) return result;
+    return { ...result, code: compile(file, result.cases) };
+  }
   async function request(attempt, feedback = []) {
     const before = read('gremlin');
     if (!before.some(survived)) return { skip: true };
+    if (deep && attempt === 0) return once('proposal-0', () => investigate(before));
+    if (inconclusive(before)) return { skip: true };
     return once('proposal-' + attempt, async () => {
       let cases;
       try {
@@ -82,9 +101,10 @@ export async function processFile({
           before,
           feedback,
           example,
+          log,
         });
       } catch (e) {
-        if (!/^(Expected at most|Tirion returned invalid|Tirion response exceeds)/.test(e.message)) throw e;
+        if (!invalidProposal(e)) throw e;
         return { error: e.message };
       }
       if (!cases.length)
@@ -130,13 +150,16 @@ export async function processFile({
   async function assess() {
     const before = read('gremlin');
     let row = { ...base, before, gate: publish ? 'pending' : 'unconfigured' };
-    if (before.some((m) => !survived(m) && m.status !== 'Killed'))
-      return stop(row, 'rejected', 'Baseline contains inconclusive mutations');
+    const initial = read('author');
+    if (initial.probes) row.probes = initial.probes;
+    if (inconclusive(before)) return stop(row, 'rejected', 'Baseline contains inconclusive mutations');
     if (!before.length) return stop(row, 'clean', 'Stryker found no mutations');
     if (!before.some(survived)) return stop(row, 'clean', 'Existing tests caught all mutations');
+    if (deep && Date.now() >= deadline)
+      return stop(row, 'rejected', 'Time budget reached before verification');
     let feedback = [];
     for (let attempt = 0; attempt < 3; attempt++) {
-      const proposal = attempt === 0 ? read('author') : await request(attempt, feedback);
+      const proposal = attempt === 0 ? initial : await request(attempt, feedback);
       if (proposal.error) return stop(row, 'rejected', proposal.error);
       const local = await once('verdict-' + attempt, () => evaluate(attempt, proposal.code, before));
       const previousBlob = row.commit ? git(work, 'rev-parse', row.commit + ':' + path) : undefined;

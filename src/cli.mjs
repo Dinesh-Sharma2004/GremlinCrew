@@ -13,6 +13,7 @@ const { values: args } = parseArgs({
     target: { type: 'string' },
     file: { type: 'string' },
     limit: { type: 'string' },
+    deep: { type: 'boolean' },
     demo: { type: 'boolean' },
     publish: { type: 'boolean' },
     hours: { type: 'string' },
@@ -22,6 +23,8 @@ const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
 const id = args.id ?? 'shift-' + Date.now();
 if (!/^[a-z0-9][a-z0-9_-]{0,47}$/i.test(id)) throw Error('Use a short alphanumeric run ID');
 const example = Boolean(args.demo);
+if (args.deep && (example || args.publish))
+  throw Error('Deep investigation requires a local target without publication');
 if (example && (args.target || args.publish)) throw Error('Example and target modes are exclusive');
 if (!example && !args.target) throw Error('Specify --target PATH or use npm run demo');
 const dir = resolve('runs', id);
@@ -56,6 +59,7 @@ async function main() {
   if (args.publish && (!project || !repo || !process.env.GITHUB_TOKEN || !process.env.SONAR_TOKEN))
     throw Error('Publication requires an explicit repository, SonarQube project and both tokens');
   const settings = {
+    ...(args.deep ? { deep: true } : {}),
     target,
     revision,
     project,
@@ -86,6 +90,7 @@ async function main() {
       id,
       revision,
       queued: queue.length,
+      deep: Boolean(args.deep),
       sonar: project ? 'connected' : 'unconfigured',
       mode: example ? 'example' : 'tirion',
     });
@@ -98,6 +103,7 @@ async function main() {
     started: saved.started,
     mode: example ? 'example' : 'tirion',
     queued: saved.queue.length,
+    deep: Boolean(args.deep),
     rows: [],
   };
   let errors = 0;
@@ -119,6 +125,8 @@ async function main() {
           dir: folder,
           example,
           publish,
+          deep: Boolean(args.deep),
+          deadline: saved.started + hours * 3600000,
           afterStep: async (step, path) => {
             if (example && process.env.GREMLIN_DRILL === '1') {
               writeFileSync(join(path, 'interrupted'), step, { flush: true });
@@ -136,7 +144,7 @@ async function main() {
           key,
           status: 'error',
           reason: error,
-          before: [],
+          before: load(join(folder, 'baseline.json'), []),
           gate: 'unknown',
           passes: 0,
           attempts: [],
@@ -158,13 +166,24 @@ async function main() {
     render(dir, report);
   }
   if (read().at(-1)?.kind !== 'shift_finished')
-    log('shift_finished', { files: report.rows.length, errors, elapsedMs: Date.now() - saved.started });
+    log('shift_finished', {
+      files: report.rows.length,
+      errors,
+      elapsedMs: Date.now() - saved.started,
+      remaining: saved.queue.length - report.rows.length,
+      reason: Date.now() >= saved.started + hours * 3600000 ? 'budget' : 'queue_exhausted',
+    });
   if (report.rows.length) {
     report.events = [...report.events.filter((e) => e.kind !== 'shift_finished'), read().at(-1)];
     save(join(dir, 'report.json'), report);
     (await import('./report.mjs')).render(dir, report);
   }
-  if (errors) process.exitCode = 1;
+  if (errors) {
+    const failures = report.rows.filter((r) => r.status === 'error');
+    for (const row of failures) console.error(row.file + ' — ' + row.reason);
+    console.error(errors + ' file errors. Other results are saved in the report.');
+    process.exitCode = 1;
+  }
   console.log(join(dir, 'index.html'));
 }
 acquire();

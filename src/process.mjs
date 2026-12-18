@@ -99,11 +99,11 @@ export function mutate(work, file, dir) {
     thresholds: { high: 90, low: 60, break: 0 },
   };
   save(config, opts);
-  invoke(work, process.execPath, [stryker, 'run', config], {
+  const result = invoke(work, process.execPath, [stryker, 'run', config], {
     timeout: 2700000,
     log: join(dir, 'stryker.log'),
   });
   const report = load(output);
   if (!report?.files) throw Error('No Stryker JSON report');
-  return report;
+  return { report, output: result.text };
 }

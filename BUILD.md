@@ -17,6 +17,7 @@ Local Tirion references for the development machine include the following.
 | sess_b1819b0a884480ec | Test source compiler draft |
 | sess_b7e33c33d8a3d674 | Sonar adapter attempt, truncated |
 | sess_97ef3610380fbd1e | Reporter attempt, timed out |
+| sess_afeec89eb7e72d30 | Response budget retry draft, reviewed and completed in Codex |
 
 Use `tirion sessions show SESSION_ID` under the original local profile. Review exports before sharing. These local references cannot prove eligibility or replace a recorded demo.
 
@@ -27,4 +28,5 @@ Use `tirion sessions show SESSION_ID` under the original local profile. Review e
 - Stryker 10's JSON reports use one-based source coordinates. The first run of the statistics library also needed TypeScript installed to read its tsconfig.
 - A small model can return nested or unparseable test data. The runtime accepts only literal cases. The design prompt uses positional values and includes a focused boundary hint for relative-error comparisons. Assess these results separately from an unaided generalization to other source files.
 - Failed generation, missing gates, and rejected changes are separate outcomes. A hardware interruption between receipt writes can repeat the active step. See [Stryker's incremental mode](https://stryker-mutator.io/docs/stryker-js/incremental/) for partial progress behavior.
+- A 104-file local trial ended after 2h 00m 38s. Fourteen Tirion responses exhausted the output budget and Stryker omitted two files with zero mutants from its JSON file map. The retry path now uses a compact single-mutation prompt. Codex added targeted probes, a check against Stryker's instrumentation and dry-run logs, and regression tests. Only measured time from a fresh run is usable as uninterrupted evidence.
 - Each target uses an isolated Git checkout. No GitHub publication, remote SonarQube result, or six-hour Gremlin Crew execution is asserted by this record.

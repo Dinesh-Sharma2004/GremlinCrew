@@ -49,6 +49,14 @@ export function brief(report) {
   );
   for (const r of report.rows) {
     lines.push('', '### ' + cell(r.file));
+    if (r.probes)
+      lines.push(
+        '',
+        r.probes.length +
+          ' survivors examined, ' +
+          r.probes.filter((p) => p.entry).length +
+          ' isolated differences. Only full verification counts toward gains.',
+      );
     if (r.pr) lines.push('', cell(r.pr));
     if (r.commit) lines.push('', 'Branch ' + cell(r.branch) + ' · ' + cell(r.commit));
     for (const m of r.before.filter((x) => ['Survived', 'NoCoverage'].includes(x.status))) {

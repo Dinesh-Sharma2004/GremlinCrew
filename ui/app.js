@@ -17,6 +17,7 @@ const before = kills('before'),
 const ready = rows.filter((r) => r.status === 'ready').length;
 const delta = after - before;
 const label = { held: 'Held', ready: 'Ready', clean: 'Covered', rejected: 'Rejected', error: 'Error' };
+const statusLabel = (r) => (r.status === 'clean' && !r.before.length ? 'No mutations' : label[r.status]);
 const summary = (r) =>
   r.verdict ? score(r.verdict.oldScore) + ' → ' + score(r.verdict.newScore) : r.reason;
 text('title', 'Morning brief');
@@ -77,7 +78,7 @@ function inspect(r) {
     return;
   }
   box.append(
-    el('div', 'Trust receipt   /   ' + label[r.status], 'eyebrow'),
+    el('div', 'Trust receipt   /   ' + statusLabel(r), 'eyebrow'),
     el('h2', r.file),
     el('p', r.reason || 'Ready for human review.'),
   );
@@ -101,13 +102,27 @@ function inspect(r) {
     box.append(link);
   }
   const survivors = r.before.filter((m) => ['Survived', 'NoCoverage'].includes(m.status));
-  for (const m of survivors) {
+  if (r.probes) {
+    box.append(
+      el(
+        'p',
+        r.probes.length +
+          ' survivors examined · ' +
+          r.probes.filter((p) => p.entry).length +
+          ' differences in isolation. Only verified gains count.',
+      ),
+    );
+  }
+  for (const [index, m] of survivors.entries()) {
     const killed = r.verdict?.gains.includes(m.key);
     box.append(
       el('h3', 'Line ' + m.line + ' · ' + (killed ? 'Newly caught' : 'Still unproven')),
       el('pre', '− ' + m.original, 'old'),
       el('pre', '+ ' + m.replacement, 'new'),
     );
+    const probe = r.probes?.[index];
+    if (probe) box.append(el('p', probe.trials.join(' → ')));
+    if (probe?.entry) box.append(el('pre', JSON.stringify(probe.entry)));
   }
   if (r.code) {
     const copy = el('button', 'Copy test', 'copy');
@@ -137,7 +152,7 @@ function filter() {
     btn.setAttribute('aria-pressed', String(active === r));
     btn.append(
       el('strong', r.file),
-      el('span', label[r.status], 'state ' + r.status),
+      el('span', statusLabel(r), 'state ' + r.status),
       el('small', summary(r)),
     );
     btn.onclick = () => {
@@ -159,7 +174,15 @@ for (const e of data.events) {
     el('strong', e.kind),
     el(
       'span',
-      [e.file, e.step, e.phase, e.next?.length ? 'Next → ' + e.next.join(', ') : null, e.status, e.error]
+      [
+        e.file,
+        e.step,
+        e.phase,
+        e.next?.length ? 'Next → ' + e.next.join(', ') : null,
+        e.status,
+        e.error,
+        e.outcome,
+      ]
         .filter(Boolean)
         .join(' · '),
     ),
