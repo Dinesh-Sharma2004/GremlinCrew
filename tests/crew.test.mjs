@@ -153,3 +153,33 @@ test('A flat positional response must match the function arity', async () => {
   await assert.rejects(design(input, async () => '[9,true]'));
   await assert.rejects(design(input, async () => 'import "unsafe"'));
 });
+test('Single-argument comparisons focus on the numeric cutoff and keep the model answer', async () => {
+  let seen;
+  const result = await design(
+    {
+      file: 'src/price.js',
+      source: 'function price(n) { return n >= 5 ? 20 : 35; }',
+      before: [{ status: 'Survived', original: 'n >= 5', replacement: 'n > 5' }],
+    },
+    async (prompt) => {
+      seen = prompt;
+      return '[5,20]';
+    },
+  );
+  assert.match(seen, /n equal to 5/);
+  assert.deepEqual(result, [{ args: [5], expected: 20 }]);
+});
+test('Numeric tolerance hint leaves the exact test values to the provider', async () => {
+  const input = {
+    file: 'src/compare.js',
+    source: 'function compare(a,b,t){ return relativeError(a,b) <= t; }',
+    before: [
+      { status: 'Survived', original: 'relativeError(a,b) <= t', replacement: 'relativeError(a,b) < t' },
+    ],
+  };
+  const result = await design(input, async (prompt) => {
+    assert.match(prompt, /inclusive/);
+    return '[[7,7,0,true]]';
+  });
+  assert.deepEqual(result, [{ args: [7, 7, 0], expected: true }]);
+});

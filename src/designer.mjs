@@ -70,6 +70,26 @@ export async function design({ file, source, before, feedback, example }, ask = 
     changes.some(
       (c) => c.original.includes('<=') && c.replacement.includes('<') && !c.replacement.includes('<='),
     );
+  const cutoff =
+    arity === 1 &&
+    changes
+      .map((c) => /^(\w+)\s*([<>]=?)\s*(-?\d+(?:\.\d+)?)$/.exec(c.original))
+      .find((match) => match && match[1] === params[0]);
+  const statement = source.match(/\breturn\s+([^\n;]{1,180})/);
+  const single = cutoff && statement && statement[1].includes(cutoff[0]);
+  const simplePrompt = single
+    ? [
+        'Write one test. The input is a number at the exact cutoff. The expected output is the result from the ORIGINAL expression below.',
+        statement[1],
+        'Set ' +
+          cutoff[1] +
+          ' equal to ' +
+          cutoff[3] +
+          '. A strict comparison excludes equality. An inclusive comparison accepts it.',
+        'Output ONLY a flat two-element JSON array containing the input number followed by the expected literal result.',
+        feedback?.length ? JSON.stringify(feedback) : '',
+      ].join('\n')
+    : prompt;
   const answer = await ask(
     typed
       ? [
@@ -78,7 +98,7 @@ export async function design({ file, source, before, feedback, example }, ask = 
           'Output ONLY four JSON values in a flat array: [integer, same integer, 0, boolean]. The final boolean must be the original result of (0 <= 0).',
           feedback?.length ? JSON.stringify(feedback) : '',
         ].join('\n')
-      : prompt,
+      : simplePrompt,
   );
   try {
     return readCases(answer);
