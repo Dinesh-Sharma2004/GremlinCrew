@@ -1,0 +1,202 @@
+import { setTimeout as pause } from 'node:timers/promises';
+const sonarBase = 'https://sonarcloud.io/api/';
+const ghBase = 'https://api.github.com';
+async function json(url, token, method = 'GET', body, optional = false) {
+  const headers = { Accept: 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(url, {
+    headers,
+    method,
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
+    redirect: 'error',
+  });
+  if (optional && r.status === 404) return null;
+  if (!r.ok) throw Error(new URL(url).hostname + ' returned HTTP ' + r.status);
+  return r.json();
+}
+const sonar = (route, params) =>
+  json(sonarBase + route + '?' + new URLSearchParams(params), process.env.SONAR_TOKEN);
+async function pages(api, route, query, field) {
+  const result = [];
+  for (let p = 1; p <= 100; p++) {
+    const response = await api(route, { ...query, p, ps: 100 });
+    if (!Array.isArray(response[field])) throw Error('Malformed SonarQube result');
+    result.push(...response[field]);
+    if (
+      !response[field].length ||
+      result.length >= (response.paging?.total ?? response.total ?? result.length)
+    )
+      return result;
+  }
+  throw Error('SonarQube results exceeded pagination budget');
+}
+export async function scoutMetrics(project, api = sonar) {
+  const coverage = Object.create(null);
+  const files = await pages(
+    api,
+    'measures/component_tree',
+    { component: project, metricKeys: 'coverage', qualifiers: 'FIL' },
+    'components',
+  );
+  for (const f of files) {
+    const value = f.measures?.find((m) => m.metric === 'coverage')?.value;
+    if (value != null && Number.isFinite(Number(value))) coverage[f.path] = Number(value);
+  }
+  const open = await pages(api, 'issues/search', { componentKeys: project, resolved: 'false' }, 'issues');
+  return {
+    coverage,
+    issues: open.map((i) => ({ file: i.component.slice(project.length + 1), line: i.line, rule: i.rule })),
+  };
+}
+export function verifiedGate(checks, revision, status) {
+  const check = checks.find(
+    (c) =>
+      c.head_sha === revision &&
+      c.app?.slug === 'sonarcloud' &&
+      c.status === 'completed' &&
+      /sonar/i.test(c.name),
+  );
+  if (!check) return 'pending';
+  if (status === 'ERROR' && check.conclusion === 'failure') return 'ERROR';
+  return status === 'OK' && check.conclusion === 'success' ? 'OK' : 'pending';
+}
+export function publisher(
+  { repo, revision, base, project },
+  { github, api = sonar, sleep = pause, polls = 24 } = {},
+) {
+  if (
+    !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
+    repo.toLowerCase() === 'simple-statistics/simple-statistics' ||
+    !/^[\w.-]+$/.test(base)
+  )
+    throw Error('Choose your own repository and a single base branch');
+  const owner = repo.split('/')[0];
+  const gh =
+    github ??
+    ((route, method, body, optional) =>
+      json(
+        ghBase + (route === '/graphql' ? route : '/repos/' + repo + route),
+        process.env.GITHUB_TOKEN,
+        method,
+        body,
+        optional,
+      ));
+  async function lookup(branch) {
+    const list = await gh(
+      '/pulls?' + new URLSearchParams({ state: 'all', head: owner + ':' + branch, base }),
+    );
+    if (list.length > 1 || list.some((pr) => pr.state !== 'open' || pr.head.repo?.full_name !== repo))
+      throw Error('Conflicting or closed pull request');
+    return list[0];
+  }
+  async function currentHead(branch) {
+    return (await gh('/git/ref/heads/' + branch, 'GET', undefined, true))?.object?.sha;
+  }
+  async function ensureBranch(row) {
+    const { branch, tree, code, path, attempt } = row;
+    if ((await currentHead(base)) !== revision) throw Error('Base advanced. Start a new run.');
+    let sha = await currentHead(branch);
+    if (!sha) {
+      await gh('/git/refs', 'POST', { ref: 'refs/heads/' + branch, sha: revision });
+      sha = revision;
+    }
+    const head = await gh('/git/commits/' + sha);
+    if (head.tree.sha === tree) return sha;
+    let previous;
+    if (sha !== revision) {
+      const old = await gh('/compare/' + revision + '...' + sha);
+      if (
+        !attempt ||
+        old.files?.length !== 1 ||
+        old.files[0].filename !== path ||
+        old.files[0].status !== 'added' ||
+        old.files[0].sha !== row.previousBlob
+      )
+        throw Error('Unexpected branch content');
+      previous = old.files[0].sha;
+    }
+    const update = await gh('/contents/' + path, 'PUT', {
+      branch,
+      message: 'Add regression cases for ' + row.file,
+      content: Buffer.from(code).toString('base64'),
+      sha: previous,
+    });
+    const final = await gh('/git/commits/' + update.commit.sha);
+    if (final.tree.sha !== tree || final.parents.length !== 1 || final.parents[0].sha !== sha)
+      throw Error('Published tree or parent differs from local review');
+    return update.commit.sha;
+  }
+  return async function publish(row, log) {
+    if (row.verdict?.reason !== null || !row.clean || row.passes !== 3 || !row.verdict.gains.length)
+      throw Error('Cannot publish an unverified candidate');
+    const existing = await lookup(row.branch);
+    if (existing && !existing.draft) {
+      const current = await gh('/git/commits/' + existing.head.sha);
+      if (current.tree.sha !== row.tree) throw Error('An existing PR is already under review');
+    }
+    const sha = await ensureBranch(row);
+    const pr =
+      existing ??
+      (await gh('/pulls', 'POST', {
+        title: 'Test surviving mutations in ' + row.file,
+        base,
+        head: row.branch,
+        draft: true,
+        body:
+          'Gremlin Crew · ' +
+          row.verdict.gains.length +
+          ' additional mutations caught. Three successful test runs. Review the test-only change.',
+      }));
+    log('draft', { number: pr.number, sha });
+    const result = { pr: pr.html_url, ready: false, gate: 'pending' };
+    for (let n = 0; n < polls; n++) {
+      if (n) await sleep(15000);
+      const checks = await gh('/commits/' + sha + '/check-runs');
+      if (!checks.check_runs.some((c) => c.app?.slug === 'sonarcloud' && c.status === 'completed'))
+        continue;
+      const status = await api('qualitygates/project_status', {
+        projectKey: project,
+        pullRequest: pr.number,
+      });
+      const gate = verifiedGate(checks.check_runs, sha, status.projectStatus?.status);
+      const fresh = await gh('/pulls/' + pr.number);
+      if (fresh.state !== 'open' || fresh.head.sha !== sha || fresh.base.sha !== revision)
+        throw Error('PR changed during gate verification');
+      if (gate === 'ERROR') {
+        const feedback = await api('issues/search', {
+          componentKeys: project,
+          pullRequest: pr.number,
+          resolved: 'false',
+          ps: 20,
+        });
+        return {
+          ...result,
+          gate,
+          issues: feedback.issues.map((i) => ({
+            line: i.line,
+            rule: i.rule,
+            message: i.message.slice(0, 220),
+          })),
+        };
+      }
+      if (gate === 'OK') {
+        if (fresh.draft) {
+          const response = await gh('/graphql', 'POST', {
+            query:
+              'mutation Mark($id: ID!) { markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}} }',
+            variables: { id: pr.node_id },
+          });
+          if (
+            response.errors ||
+            response.data?.markPullRequestReadyForReview?.pullRequest?.isDraft !== false
+          )
+            throw Error('PR promotion not confirmed');
+        }
+        return { ...result, gate, ready: true };
+      }
+    }
+    return result;
+  };
+}

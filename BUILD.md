@@ -1,0 +1,30 @@
+# Building Gremlin Crew
+
+The [Night Shift challenge](https://www.wemakedevs.org/hackathons/nightshift) motivated the test-debt workflow. The implementation follows Omega's [checkpoint example 39](https://github.com/future-agi/omega/tree/main/examples/cookbook/39-crash-safe-workflow), [scheduled example 41](https://github.com/future-agi/omega/tree/main/examples/cookbook/41-nightly-scheduled-agent) and [CLI worker example 52](https://github.com/future-agi/omega/tree/main/examples/cookbook/52-supervise-cli-subagents). Scheduling is left to the host. The program processes a finite queue.
+
+## Build provenance
+
+Sonar Tirion CLI 0.5.0.983 ran against local Qwen3.5-2B in llama.cpp. The build began with the supplied planning prompt. Headless Build sessions then produced source drafts. OpenAI Codex prepared focused specifications, corrected the drafts, and authored substantial parts of the implementation, including the execution layer, retry orchestration, GitHub and SonarQube adapters, test suite, and report. An earlier project, RelayProof, provided the starting layout, journal, CLI bridge and CI template. The mutation-testing workflow is separate. Use this disclosure and show the actual sessions when explaining how the code was written.
+
+Local Tirion references for the development machine include the following.
+
+| Session | Work |
+| --- | --- |
+| sess_8373ddbeac45c247 | Implementation plan |
+| sess_32f76ec0f8eb0e79 | Scout draft |
+| sess_7557c9b72a3576ab | Five-agent Omega workflow |
+| sess_5f20077bf3ac1e8d | Judge draft |
+| sess_b1819b0a884480ec | Test source compiler draft |
+| sess_b7e33c33d8a3d674 | Sonar adapter attempt, truncated |
+| sess_97ef3610380fbd1e | Reporter attempt, timed out |
+
+Use `tirion sessions show SESSION_ID` under the original local profile. Review exports before sharing. These local references cannot prove eligibility or replace a recorded demo.
+
+## Decisions and failures
+
+- The initial plan suggested a web framework. A Node CLI and standalone HTML file keep the handover readable without a server.
+- The first model draft of the judge could accept a clean diff with no improvement. Tests now require a strict increase on identical mutation sets with no lost kills.
+- Stryker 10's JSON reports use one-based source coordinates. The first run of the statistics library also needed TypeScript installed to read its tsconfig.
+- A small model can return nested or unparseable test data. The runtime accepts only literal cases. The design prompt uses positional values and includes a focused boundary hint for relative-error comparisons. Assess these results separately from an unaided generalization to other source files.
+- Failed generation, missing gates, and rejected changes are separate outcomes. A hardware interruption between receipt writes can repeat the active step. See [Stryker's incremental mode](https://stryker-mutator.io/docs/stryker-js/incremental/) for partial progress behavior.
+- Each target uses an isolated Git checkout. No GitHub publication, remote SonarQube result, or six-hour Gremlin Crew execution is asserted by this record.

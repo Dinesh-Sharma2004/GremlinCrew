@@ -1,0 +1,27 @@
+{
+  "name": "gremlin-crew",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
+    "demo": "node src/cli.mjs --demo",
+    "crew": "node --env-file-if-exists=.env src/cli.mjs",
+    "recovery": "node scripts/recovery.mjs",
+    "coverage": "node --experimental-test-coverage --test-coverage-include=src/*.mjs --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"tests/*.test.mjs\" tests/integration.mjs"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "1.5.0",
+    "@future-agi/omega-memory": "1.5.0",
+    "@future-agi/omega-sdk": "1.5.0",
+    "@stryker-mutator/core": "10.1.1",
+    "random-js": "2.1.0",
+    "typescript": "5.9.3"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}

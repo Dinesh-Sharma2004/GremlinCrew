@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Gremlin Crew · Morning brief</title>
+    <!--STYLES-->
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <strong class="brand"
+          ><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#ff654a" />
+            <path
+              d="M7 8l5 4h8l5-4-2 12-7 5-7-5zM12 16l1 1m7-1-1 1"
+              stroke="white"
+              stroke-width="2.4"
+              fill="none"
+            />
+          </svg>
+          Gremlin Crew</strong
+        >
+        <nav aria-label="Report views">
+          <button id="brief-tab" aria-pressed="true">Morning brief</button
+          ><button id="log-tab" aria-pressed="false">Run log</button>
+        </nav>
+        <span class="mode" id="mode"></span>
+        <details>
+          <summary>Export <span aria-hidden="true">⌄</span></summary>
+          <div class="options">
+            <button id="json">Download JSON</button><button id="md">Download Markdown</button
+            ><button id="print">Print report</button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="mast">
+        <div>
+          <div class="eyebrow" id="project"></div>
+          <h1 id="title">Morning brief</h1>
+        </div>
+        <div id="stamp"></div>
+      </div>
+      <section id="brief">
+        <div class="spread">
+          <section class="panel">
+            <div class="eyebrow">Mutation score · confirmed kills</div>
+            <div id="score"></div>
+            <div id="bars"></div>
+          </section>
+          <aside class="panel decision">
+            <div class="eyebrow">Review queue</div>
+            <h2 id="decision"></h2>
+            <p id="priority"></p>
+          </aside>
+        </div>
+        <div class="lower">
+          <section class="panel">
+            <div class="sectionhead">
+              <h2>Test receipts</h2>
+              <span class="count" id="count"></span>
+            </div>
+            <div class="filters">
+              <input type="search" placeholder="Find a file" aria-label="Find a file" id="search" /><select
+                id="view"
+                aria-label="Filter decision"
+              >
+                <option value="">All decisions</option>
+                <option>held</option>
+                <option>ready</option>
+                <option>rejected</option>
+                <option>clean</option>
+                <option>error</option>
+              </select>
+            </div>
+            <div id="list"></div>
+          </section>
+          <section class="panel" id="detail" aria-live="polite"></section>
+        </div>
+        <section class="panel" id="confession">
+          <h2>Gremlin’s confession</h2>
+          <div id="reasons"></div>
+        </section>
+      </section>
+      <section class="panel" hidden id="timeline">
+        <h2>Omega checkpoints</h2>
+        <div id="events"></div>
+      </section>
+      <footer><span>Gremlin Crew · Night Shift</span><span id="run"></span></footer>
+    </main>
+    <!--DATA-->
+    <!--APP-->
+  </body>
+</html>

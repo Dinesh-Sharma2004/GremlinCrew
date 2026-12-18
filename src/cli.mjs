@@ -1,0 +1,175 @@
+import { parseArgs } from 'node:util';
+import { createHash } from 'node:crypto';
+import { existsSync, cpSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { resolve, join, basename } from 'node:path';
+import { git, initFixture } from './process.mjs';
+import { rank } from './scout.mjs';
+import { journal, save, load } from './journal.mjs';
+import { processFile } from './crew.mjs';
+
+const { values: args } = parseArgs({
+  options: {
+    id: { type: 'string' },
+    target: { type: 'string' },
+    file: { type: 'string' },
+    limit: { type: 'string' },
+    demo: { type: 'boolean' },
+    publish: { type: 'boolean' },
+    hours: { type: 'string' },
+  },
+});
+const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
+const id = args.id ?? 'shift-' + Date.now();
+if (!/^[a-z0-9][a-z0-9_-]{0,47}$/i.test(id)) throw Error('Use a short alphanumeric run ID');
+const example = Boolean(args.demo);
+if (example && (args.target || args.publish)) throw Error('Example and target modes are exclusive');
+if (!example && !args.target) throw Error('Specify --target PATH or use npm run demo');
+const dir = resolve('runs', id);
+const target = example ? join(dir, 'fixture') : resolve(args.target);
+const limit = Number(args.limit ?? 200);
+const hours = Number(args.hours ?? 12);
+if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isFinite(hours) || hours <= 0 || hours > 168)
+  throw Error('Invalid run budget');
+const { log, read } = journal(dir);
+const lock = join(dir, 'running.pid');
+function acquire() {
+  if (existsSync(lock)) {
+    const pid = Number(readFileSync(lock, 'utf8'));
+    try {
+      process.kill(pid, 0);
+      throw Error('Run already active');
+    } catch (e) {
+      if (e.code !== 'ESRCH') throw e;
+    }
+    unlinkSync(lock);
+  }
+  writeFileSync(lock, String(process.pid), { flag: 'wx' });
+}
+async function main() {
+  if (example && !existsSync(join(target, '.git'))) {
+    cpSync(resolve('example'), target, { recursive: true });
+    initFixture(target);
+  }
+  const revision = git(target, 'rev-parse', 'HEAD');
+  const project = example ? '' : (process.env.SONAR_PROJECT_KEY ?? '');
+  const repo = args.publish ? process.env.GREMLIN_REPO : '';
+  if (args.publish && (!project || !repo || !process.env.GITHUB_TOKEN || !process.env.SONAR_TOKEN))
+    throw Error('Publication requires an explicit repository, SonarQube project and both tokens');
+  const settings = {
+    target,
+    revision,
+    project,
+    repo,
+    example,
+    file: args.file ?? '',
+    hours,
+    limit,
+    base: process.env.GREMLIN_BASE ?? 'main',
+  };
+  const plan = join(dir, 'plan.json');
+  let saved = load(plan);
+  if (saved && JSON.stringify(saved.settings) !== JSON.stringify(settings))
+    throw Error('Target revision or settings changed. Use a fresh ID.');
+  if (!saved) {
+    const started = Date.now();
+    const files = git(target, 'ls-tree', '-r', '--name-only', revision, '--', 'src')
+      .split('\n')
+      .filter((f) => /^src\/[\w-]+\.(js|ts)$/.test(f));
+    const history = git(target, 'log', '-80', '--format=', '--name-only', revision, '--', 'src');
+    const metrics = project ? await (await import('./remote.mjs')).scoutMetrics(project) : {};
+    const ranked = rank(files, history, metrics.coverage, metrics.issues);
+    const queue = ranked.filter((r) => !args.file || r.file === args.file).slice(0, limit);
+    if (!queue.length) throw Error('No matching source files in target HEAD');
+    saved = { settings, started, queue };
+    save(plan, saved);
+    log('shift_started', {
+      id,
+      revision,
+      queued: queue.length,
+      sonar: project ? 'connected' : 'unconfigured',
+      mode: example ? 'example' : 'tirion',
+    });
+  }
+  const publish = args.publish ? (await import('./remote.mjs')).publisher(settings) : null;
+  const report = {
+    id,
+    revision,
+    project: example ? 'Dispatch desk' : basename(target),
+    started: saved.started,
+    mode: example ? 'example' : 'tirion',
+    queued: saved.queue.length,
+    rows: [],
+  };
+  let errors = 0;
+  for (const item of saved.queue) {
+    const key = hash(item.file + '@' + revision);
+    const folder = join(dir, key);
+    const file = join(folder, 'receipt.json');
+    let row = load(file);
+    if (!row) {
+      if (Date.now() >= saved.started + hours * 3600000) break;
+      log('file_started', { file: item.file, key });
+      try {
+        row = await processFile({
+          target,
+          revision,
+          item,
+          id,
+          key,
+          dir: folder,
+          example,
+          publish,
+          afterStep: async (step, path) => {
+            if (example && process.env.GREMLIN_DRILL === '1') {
+              writeFileSync(join(path, 'interrupted'), step, { flush: true });
+              await new Promise(() => setInterval(() => {}, 1000));
+            }
+          },
+        });
+        save(file, row);
+        log('file_done', { key, status: row.status, gains: row.verdict?.gains.length ?? 0 });
+      } catch (e) {
+        errors++;
+        const error = String(e.message).slice(0, 300);
+        row = {
+          ...item,
+          key,
+          status: 'error',
+          reason: error,
+          before: [],
+          gate: 'unknown',
+          passes: 0,
+          attempts: [],
+        };
+        log('file_error', { key, error });
+      }
+    }
+    report.rows.push(row);
+    report.events = [
+      ...read(),
+      ...report.rows.flatMap((r) =>
+        journal(join(dir, r.key))
+          .read()
+          .map((e) => ({ ...e, file: r.file })),
+      ),
+    ].sort((a, b) => a.at.localeCompare(b.at));
+    save(join(dir, 'report.json'), report);
+    const { render } = await import('./report.mjs');
+    render(dir, report);
+  }
+  if (read().at(-1)?.kind !== 'shift_finished')
+    log('shift_finished', { files: report.rows.length, errors, elapsedMs: Date.now() - saved.started });
+  if (report.rows.length) {
+    report.events = [...report.events.filter((e) => e.kind !== 'shift_finished'), read().at(-1)];
+    save(join(dir, 'report.json'), report);
+    (await import('./report.mjs')).render(dir, report);
+  }
+  if (errors) process.exitCode = 1;
+  console.log(join(dir, 'index.html'));
+}
+acquire();
+try {
+  await main();
+} finally {
+  unlinkSync(lock);
+}

@@ -1,0 +1,211 @@
+import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { journal, load, save } from './journal.mjs';
+import { conduct } from './workflow.mjs';
+import { checkout, git, commit, suite, mutate } from './process.mjs';
+import { design } from './designer.mjs';
+import { compile } from './author.mjs';
+import { describe, survived } from './gremlin.mjs';
+import { judge, guard } from './judge.mjs';
+
+export function memo(dir, key, log) {
+  return async function once(step, task) {
+    const dest = join(dir, step + '.json');
+    const event = { step, key: key + ':' + step };
+    if (existsSync(dest)) {
+      log('reuse', event);
+      return load(dest);
+    }
+    log('start', event);
+    const result = await task();
+    save(dest, result);
+    log('done', event);
+    return result;
+  };
+}
+export async function processFile({
+  target,
+  revision,
+  item,
+  id,
+  key,
+  dir,
+  example,
+  publish,
+  author = design,
+  afterStep,
+}) {
+  const { file } = item;
+  const work = join(dir, 'work');
+  const branch = 'codex/gremlin-' + id + '-' + key;
+  const path = 'test/gremlin-' + key + '.test.js';
+  const { log, checkpoint, onEvent } = journal(dir);
+  const once = memo(dir, file + '@' + revision, log);
+  const read = (name) => load(join(dir, name + '.json'));
+  const base = {
+    ...item,
+    key,
+    revision,
+    path,
+    branch,
+    passes: 0,
+    clean: false,
+    gate: 'unconfigured',
+    pr: null,
+    attempts: [],
+    before: [],
+    verdict: null,
+  };
+  const receipt = () => read('judge');
+  const stop = (row, status, reason) => ({ ...row, status, reason });
+  const measure = (step) => once(step, () => describe(mutate(work, file, join(dir, step)), file));
+  async function scout() {
+    checkout(target, work, revision, branch);
+    if (existsSync(join(work, path))) throw Error('Generated test path is already occupied');
+    if (!suite(work, join(dir, 'original.log'))) throw Error('The unchanged suite is failing');
+    return item;
+  }
+  async function gremlin() {
+    const before = await measure('baseline');
+    log('mutants', { count: before.length, survivors: before.filter(survived).length });
+    return before;
+  }
+  async function request(attempt, feedback = []) {
+    const before = read('gremlin');
+    if (!before.some(survived)) return { skip: true };
+    return once('proposal-' + attempt, async () => {
+      let cases;
+      try {
+        cases = await author({
+          source: readFileSync(join(work, file), 'utf8'),
+          file,
+          before,
+          feedback,
+          example,
+        });
+      } catch (e) {
+        if (!/^(Expected at most|Tirion returned invalid|Tirion response exceeds)/.test(e.message)) throw e;
+        return { error: e.message };
+      }
+      if (!cases.length)
+        return { error: 'No concrete counterexample proposed. Check for equivalent behavior' };
+      const code = compile(file, cases);
+      log('test_design', { attempt, mode: example ? 'example' : 'tirion', cases: cases.length });
+      return { code, cases };
+    });
+  }
+  async function evaluate(attempt, code, before) {
+    const stamp = 'try-' + attempt;
+    await once(stamp + '-stage', () => {
+      writeFileSync(join(work, path), code);
+      git(work, 'add', '--', path);
+      return { path };
+    });
+    const safe = () => guard(work, revision, path, code);
+    let passes = 0,
+      after = [];
+    if (safe()) {
+      for (let n = 1; n <= 3; n++) {
+        const name = stamp + '-suite-' + n;
+        if (!(await once(name, () => suite(work, join(dir, name + '.log'))))) break;
+        passes++;
+      }
+      if (passes === 3 && safe()) {
+        if (afterStep) await afterStep('before-retest', dir);
+        after = await measure(stamp + '-mutation');
+      }
+    }
+    const clean = safe();
+    const verdict = judge(before, after, passes, clean);
+    const result = { attempt, passes, clean, after, verdict, code };
+    if (verdict.reason) return result;
+    const revisionId = await once(stamp + '-commit', () => {
+      if (git(work, 'diff', '--cached', '--name-only'))
+        return commit(work, 'Exercise surviving mutations in ' + file);
+      return git(work, 'rev-parse', 'HEAD');
+    });
+    if (!safe()) throw Error('Diff changed during commit');
+    return { ...result, commit: revisionId, tree: git(work, 'rev-parse', 'HEAD^{tree}') };
+  }
+  async function assess() {
+    const before = read('gremlin');
+    let row = { ...base, before, gate: publish ? 'pending' : 'unconfigured' };
+    if (before.some((m) => !survived(m) && m.status !== 'Killed'))
+      return stop(row, 'rejected', 'Baseline contains inconclusive mutations');
+    if (!before.length) return stop(row, 'clean', 'Stryker found no mutations');
+    if (!before.some(survived)) return stop(row, 'clean', 'Existing tests caught all mutations');
+    let feedback = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const proposal = attempt === 0 ? read('author') : await request(attempt, feedback);
+      if (proposal.error) return stop(row, 'rejected', proposal.error);
+      const local = await once('verdict-' + attempt, () => evaluate(attempt, proposal.code, before));
+      const previousBlob = row.commit ? git(work, 'rev-parse', row.commit + ':' + path) : undefined;
+      row = { ...row, ...local, previousBlob };
+      if (local.verdict.reason) return stop(row, 'rejected', local.verdict.reason);
+      if (!publish)
+        return stop(row, 'held', 'Local checks passed. Publication is off and no PR gate was verified.');
+      const result = await once('remote-' + attempt, () => publish(row, log));
+      row = { ...row, gate: result.gate, pr: result.pr };
+      if (result.ready && result.gate === 'OK') return stop(row, 'ready', null);
+      if (result.gate !== 'ERROR')
+        return stop(row, 'held', 'Awaiting a matching SonarQube gate on the draft head');
+      feedback = result.issues ?? [];
+      row.attempts.push({ attempt, reason: 'SonarQube failed', issues: feedback });
+      log('sonar_reject', { attempt, issues: feedback.length });
+    }
+    return stop(row, 'rejected', 'SonarQube failed after two revisions');
+  }
+  const steps = { scout, gremlin, author: () => request(0), judge: assess, reporter: () => receipt() };
+  const model = {
+    id: 'gremlin-crew',
+    supports: ['text'],
+    async generate(req) {
+      const role = req.agent.id;
+      const order = Object.keys(steps);
+      const index = order.indexOf(role);
+      if (index < 0) throw Error('Unknown agent');
+      if (index > 0) {
+        const token = req.messages.filter((m) => m.role === 'user').at(-1).content;
+        if (!token.includes(key + '/' + order[index - 1])) throw Error('Invalid Omega handoff for ' + role);
+      }
+      const result = await once(role, steps[role]);
+      return {
+        content:
+          key +
+          '/' +
+          role +
+          ' ' +
+          JSON.stringify({ file, status: result.status, risk: result.risk, mutants: result.length }),
+      };
+    },
+  };
+  const last = checkpoint();
+  const cp = last?.phase === 'failed' ? null : last;
+  if (last?.phase === 'failed') log('retry', { file, completed: last.completedNodeIds });
+  if (cp?.phase !== 'finished') {
+    log(cp ? 'resume' : 'begin', { file, next: cp?.nextNodeIds ?? [] });
+    const run = await conduct({
+      model,
+      checkpoint: cp,
+      id: key,
+      onEvent: (e) => {
+        if (e.kind === 'workflow.checkpointed' && e.checkpoint.phase === 'failed') {
+          save(join(dir, 'failure.json'), e.checkpoint);
+          log('workflow_failure', { file });
+          return;
+        }
+        onEvent(e);
+      },
+      journalFile: join(dir, 'omega-journal.json'),
+    });
+    if (run.status !== 'succeeded') {
+      const failed = Object.values(load(join(dir, 'failure.json'))?.state?.steps ?? {}).find(
+        (node) => node.status === 'failed',
+      );
+      throw Error(failed?.error ?? run.error?.message ?? 'Omega workflow failed');
+    }
+    log('complete', { file });
+  }
+  if (!read('reporter')) throw Error('Missing final receipt');
+  return read('reporter');
+}

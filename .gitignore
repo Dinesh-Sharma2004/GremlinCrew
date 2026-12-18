@@ -1,0 +1,7 @@
+node_modules/
+runs/
+.env
+lcov.info
+.stryker-tmp/
+.scannerwork/
+*.log

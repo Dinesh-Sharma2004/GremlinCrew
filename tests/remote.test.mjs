@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { publisher, scoutMetrics, verifiedGate } from '../src/remote.mjs';
+const check = {
+  head_sha: 'head',
+  app: { slug: 'sonarcloud' },
+  name: 'SonarQube Cloud Code Analysis',
+  status: 'completed',
+  conclusion: 'success',
+};
+test('Only the SonarCloud app on the exact head and its matching gate can pass', () => {
+  assert.equal(verifiedGate([check], 'head', 'OK'), 'OK');
+  for (const change of [
+    { head_sha: 'stale' },
+    { app: { slug: 'fake' } },
+    { conclusion: 'neutral' },
+    { status: 'in_progress' },
+  ]) {
+    assert.equal(verifiedGate([{ ...check, ...change }], 'head', 'OK'), 'pending');
+  }
+  assert.equal(verifiedGate([check], 'head', 'ERROR'), 'pending');
+});
+test('Scout paginates and preserves missing coverage', async () => {
+  const result = await scoutMetrics('demo', async (route, { p }) =>
+    route === 'issues/search'
+      ? { issues: [{ component: 'demo:src/x.js', rule: 'foo', line: 2 }] }
+      : {
+          paging: { total: 2 },
+          components: [
+            { path: 'src/' + p + '.js', measures: p === 1 ? [{ metric: 'coverage', value: '0' }] : [] },
+          ],
+        },
+  );
+  assert.equal(result.coverage['src/1.js'], 0);
+  assert.equal(result.coverage['src/2.js'], undefined);
+  assert.equal(result.issues[0].file, 'src/x.js');
+});
+const config = { repo: 'org/test', project: 'demo', base: 'main', revision: 'rev' };
+const row = {
+  path: 'test/gremlin-111111111111.test.js',
+  branch: 'branch',
+  tree: 'tree',
+  clean: true,
+  passes: 3,
+  verdict: { reason: null, gains: [1] },
+  file: 'src/x.js',
+  code: 'code',
+  attempt: 0,
+};
+function fake({ ok = true, stale = false, existing = false } = {}) {
+  const calls = [];
+  const pr = {
+    number: 11,
+    node_id: 'id',
+    html_url: 'https://github.com/org/test/pull/11',
+    head: { repo: { full_name: 'org/test' }, sha: 'head' },
+    base: { sha: 'rev' },
+    state: 'open',
+    draft: true,
+  };
+  const github = async (route, method, body) => {
+    calls.push(route);
+    if (route.startsWith('/pulls?')) return existing ? [pr] : [];
+    if (route === '/git/ref/heads/main') return { object: { sha: 'rev' } };
+    if (route === '/git/ref/heads/branch') return existing ? { object: { sha: 'head' } } : null;
+    if (route === '/git/refs') return {};
+    if (route === '/git/commits/rev') return { tree: { sha: 'old' } };
+    if (route === '/contents/' + row.path) return { commit: { sha: 'head' } };
+    if (route === '/git/commits/head') return { tree: { sha: 'tree' }, parents: [{ sha: 'rev' }] };
+    if (route === '/pulls') {
+      assert.equal(body.draft, true);
+      return pr;
+    }
+    if (route === '/pulls/11') return pr;
+    if (route === '/commits/head/check-runs')
+      return {
+        check_runs: [
+          { ...check, head_sha: stale ? 'stale' : 'head', conclusion: ok ? 'success' : 'failure' },
+        ],
+      };
+    if (route === '/graphql')
+      return { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } };
+    throw Error(route);
+  };
+  const api = async (route) =>
+    route === 'qualitygates/project_status'
+      ? { projectStatus: { status: ok ? 'OK' : 'ERROR' } }
+      : { issues: [{ message: 'review', rule: 'test', line: 3 }] };
+  return { calls, send: publisher(config, { github, api, polls: 1 }) };
+}
+test('Draft comes before review and no merge request is made', async () => {
+  const { calls, send } = fake();
+  const r = await send(row, () => {});
+  assert.equal(r.ready, true);
+  assert.ok(calls.indexOf('/pulls') < calls.indexOf('/graphql'));
+  assert.equal(
+    calls.some((c) => c.includes('merge')),
+    false,
+  );
+});
+test('Resume reuses branch and draft', async () => {
+  const { calls, send } = fake({ existing: true });
+  assert.equal((await send(row, () => {})).ready, true);
+  assert.ok(!calls.includes('/git/refs') && !calls.includes('/pulls'));
+});
+test('Failed gates return actionable feedback without promoting', async () => {
+  const { calls, send } = fake({ ok: false });
+  const result = await send(row, () => {});
+  assert.equal(result.gate, 'ERROR');
+  assert.equal(result.issues[0].rule, 'test');
+  assert.ok(!calls.includes('/graphql'));
+});
+test('Stale checks hold a draft', async () => {
+  const { send } = fake({ stale: true });
+  assert.equal((await send(row, () => {})).gate, 'pending');
+});
+test('Local failures cannot publish and the upstream benchmark is excluded', async () => {
+  const { calls, send } = fake();
+  await assert.rejects(send({ ...row, clean: false }, () => {}));
+  assert.equal(calls.length, 0);
+  assert.throws(() => publisher({ ...config, repo: 'simple-statistics/simple-statistics' }));
+});
