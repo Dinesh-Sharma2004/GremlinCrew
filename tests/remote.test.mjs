@@ -86,7 +86,7 @@ function fake({ ok = true, stale = false, existing = false } = {}) {
     route === 'qualitygates/project_status'
       ? { projectStatus: { status: ok ? 'OK' : 'ERROR' } }
       : { issues: [{ message: 'review', rule: 'test', line: 3 }] };
-  return { calls, send: publisher(config, { github, api, polls: 1 }) };
+  return { calls, github, api, send: publisher(config, { github, api, polls: 1 }) };
 }
 test('Draft comes before review and no merge request is made', async () => {
   const { calls, send } = fake();
@@ -119,4 +119,17 @@ test('Local failures cannot publish and the upstream benchmark is excluded', asy
   await assert.rejects(send({ ...row, clean: false }, () => {}));
   assert.equal(calls.length, 0);
   assert.throws(() => publisher({ ...config, repo: 'simple-statistics/simple-statistics' }));
+});
+
+test('A partial GitHub response never promotes a draft', async () => {
+  const f = fake();
+  const gh = async (...args) => {
+    const r = await f.github(...args);
+    if (r?.check_runs) r.total_count = 2;
+    return r;
+  };
+  const result = await publisher(config, { ...f, github: gh, polls: 1 })(row, () => {});
+  assert.equal(result.gate, 'pending');
+  assert.equal(result.ready, false);
+  assert.ok(!f.calls.includes('/graphql'));
 });

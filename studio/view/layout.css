@@ -606,3 +606,69 @@
     color: #005448;
   }
 }
+
+.workspace-main .composer:has(.gc-shift):not(.gc-demo-open) .composer-box {
+  display: none;
+}
+.workspace-main .composer .gc-shift {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 12px 14px;
+  border-radius: 8px;
+  margin-bottom: 4px;
+}
+.gc-shift > div {
+  min-width: 0;
+  line-height: 20px;
+  font-size: 13px;
+}
+.gc-shift strong {
+  font-weight: 600;
+  margin-right: 10px;
+}
+.gc-watching strong::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: #0c9278;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.gc-shift small {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.gc-shift button {
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 5px;
+  flex: none;
+}
+.gc-shift button:hover {
+  border-color: #0c9278;
+}
+@media (max-width: 660px) {
+  .workspace-main .composer .gc-shift {
+    gap: 4px;
+    padding: 8px;
+  }
+  .gc-shift span {
+    display: block;
+  }
+  .gc-shift button {
+    padding: 4px;
+    max-width: 90px;
+  }
+}

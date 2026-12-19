@@ -1,0 +1,36 @@
+2026-12-19T05:36:39.859Z sonar_done {"file":"src/designer.mjs","step":"scout"}
+2026-12-19T05:36:40.116Z sonar_done {"file":"src/designer.mjs","step":"gremlin"}
+2026-12-19T05:36:51.945Z sonar_done {"file":"src/designer.mjs","step":"author"}
+2026-12-19T05:36:52.266Z sonar_done {"file":"src/designer.mjs","step":"judge","reason":"candidate held"}
+2026-12-19T05:36:52.295Z sonar_done {"file":"src/designer.mjs","step":"reporter"}
+2026-12-19T05:36:52.325Z sonar_checkpoint {"file":"src/designer.mjs","step":6,"phase":"finished"}
+2026-12-19T05:37:43.248Z file_started {"file":"src/bernoulli_distribution.js"}
+2026-12-19T05:37:52.196Z checkpoint {"file":"src/bernoulli_distribution.js","step":0,"phase":"after_superstep"}
+2026-12-19T05:37:57.391Z done {"file":"src/bernoulli_distribution.js","step":"scout"}
+2026-12-19T05:37:57.413Z checkpoint {"file":"src/bernoulli_distribution.js","step":1,"phase":"after_superstep"}
+2026-12-19T05:38:32.410Z mutants {"file":"src/bernoulli_distribution.js","count":14,"survivors":3}
+2026-12-19T05:38:32.419Z done {"file":"src/bernoulli_distribution.js","step":"gremlin"}
+2026-12-19T05:38:32.434Z checkpoint {"file":"src/bernoulli_distribution.js","step":2,"phase":"after_superstep"}
+2026-12-19T05:38:43.668Z probe_result {"file":"src/bernoulli_distribution.js","line":20,"outcome":"distinguished","attempt":1}
+2026-12-19T05:38:53.736Z probe_result {"file":"src/bernoulli_distribution.js","line":20,"outcome":"distinguished","attempt":1}
+2026-12-19T05:39:03.736Z probe_result {"file":"src/bernoulli_distribution.js","line":22,"outcome":"original threw for that input","attempt":1}
+2026-12-19T05:39:17.056Z probe_result {"file":"src/bernoulli_distribution.js","line":22,"outcome":"original threw for that input","attempt":2}
+2026-12-19T05:39:17.080Z done {"file":"src/bernoulli_distribution.js","step":"author"}
+2026-12-19T05:39:17.091Z checkpoint {"file":"src/bernoulli_distribution.js","step":3,"phase":"after_superstep"}
+2026-12-19T05:39:22.494Z done {"file":"src/bernoulli_distribution.js","step":"try-0-suite-1"}
+2026-12-19T05:39:24.581Z done {"file":"src/bernoulli_distribution.js","step":"try-0-suite-2"}
+2026-12-19T05:39:26.273Z done {"file":"src/bernoulli_distribution.js","step":"try-0-suite-3"}
+2026-12-19T05:40:07.298Z done {"file":"src/bernoulli_distribution.js","step":"try-0-mutation"}
+2026-12-19T05:40:10.087Z done {"file":"src/bernoulli_distribution.js","step":"judge"}
+2026-12-19T05:40:10.128Z checkpoint {"file":"src/bernoulli_distribution.js","step":4,"phase":"after_superstep"}
+2026-12-19T05:40:10.172Z done {"file":"src/bernoulli_distribution.js","step":"reporter"}
+2026-12-19T05:40:10.182Z checkpoint {"file":"src/bernoulli_distribution.js","step":5,"phase":"after_superstep"}
+2026-12-19T05:40:10.194Z checkpoint {"file":"src/bernoulli_distribution.js","step":6,"phase":"after_superstep"}
+2026-12-19T05:40:10.207Z checkpoint {"file":"src/bernoulli_distribution.js","step":6,"phase":"finished"}
+2026-12-19T05:40:10.232Z file_done {"file":"src/bernoulli_distribution.js","gains":2,"status":"held"}
+2026-12-19T05:40:10.296Z shift_finished {"file":"src/bernoulli_distribution.js"}
+2026-12-19T05:43:52.175Z fixture_resume {"file":"src/dispatch.js","next":["judge"]}
+2026-12-19T05:44:04.982Z fixture_reuse {"file":"src/dispatch.js","step":"try-0-suite-1"}
+2026-12-19T05:44:04.990Z fixture_reuse {"file":"src/dispatch.js","step":"try-0-suite-2"}
+2026-12-19T05:44:04.995Z fixture_reuse {"file":"src/dispatch.js","step":"try-0-suite-3"}
+2026-12-19T05:44:18.504Z fixture_checkpoint {"file":"src/dispatch.js","step":6,"phase":"finished","next":[]}

@@ -2,10 +2,10 @@
 
 | Time | Screen and narration |
 | --- | --- |
-| 0:00–0:20 | Show the existing test summary and the inclusive comparison in approx_equal.js. Ask whether the suite would notice a strict comparison. |
-| 0:20–0:45 | Show the original Tirion session for the Omega workflow. Point out what needed correction and how a failed test exposed it. |
-| 0:45–1:10 | Open a completed live run. Compare the original and replacement expressions at the same line. Explain how a surviving mutation signals a missing observation. |
-| 1:10–1:35 | Open the proposed assertion and the three repeat logs. Show the exact before and after mutant sets. If held or rejected, explain why. |
+| 0:00–0:20 | Show the single command `npm run night` and the live Night shift panel. Explain how the queue picks files without a prompt. |
+| 0:20–0:45 | Show the Tirion ranking session, the actual S8786 finding and the Omega handoff to Tirion. Show the proposed line and the analyzed commit. |
+| 0:45–1:10 | Open the separate probability pilot in the inspector. Show how changing either guard rejects a valid endpoint. |
+| 1:10–1:35 | Show the two assertions, three suite passes and change from 11 to 13 of 14 mutations caught. Explain the surviving message mutation and missing target gate. |
 | 1:35–2:05 | Use npm run recovery under its own ID. Show the process termination, restart at Judge, and reuse of all three suite results. The example uses a fixed test. |
 | 2:05–2:25 | Show a real independent six-hour log and the actual SonarQube Cloud gate on main once available. Show PR promotion only if actually verified. |
 | 2:25–2:40 | Finish in the morning report. Open Gremlin’s confession and the handoff for human review. |

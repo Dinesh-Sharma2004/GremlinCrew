@@ -4,6 +4,16 @@
 
 Gremlin Crew asks [Tirion](https://www.sonarsource.com/) for a concrete test against a surviving [Stryker](https://stryker-mutator.io/docs/stryker-js/introduction/) mutation. Five roles run on [Future AGI Omega](https://github.com/future-agi/omega). The morning brief records the original expression, the mutation, the proposed test and the evidence for or against sending it for review.
 
+## Start once and leave it running
+
+After [setting up Tirion and the trusted benchmark](#run-with-tirion), run **`npm run night`**. No prompt, file choice or run ID is required. Omega coordinates the agents while Gremlin Crew selects the work, verifies proposed tests and writes a morning report. [See the measured outcomes, limitations and judging guide](EVIDENCE.md).
+
+The default target is the pinned public checkout in `../GremlinTarget`. The first queue ranks files by churn and any configured SonarQube coverage and issues. Later queues also prioritize unresolved boundaries from completed runs at the same revision. Inconclusive mutation baselines skip model calls. A single-file pilot uses `npm run pilot` and independently runs the highest-ranked file. Only use trusted checkouts because their tests execute locally.
+
+Run `npm run night` again after interruption. The launcher detects an active shift for this checkout and avoids a duplicate. It resumes a matching unfinished automatic plan even across midnight and skips a completed automatic plan for the same UTC day and settings. A finished budget-limited queue stays finished. The printed path points to the report. A system scheduler can call the same command nightly from the project root. No recurring task is installed by default.
+
+The automatic commands keep patches local. The [optional publisher](src/remote.mjs) has separate permissions and requires independent gate evidence to request review. Gremlin Crew never merges code.
+
 ## Overnight evidence and Omega Studio
 
 The [timestamped log](runs/overnight-evidence.log) covers the first 84 of 104 queued files on [simple-statistics](https://github.com/simple-statistics/simple-statistics/tree/cc130a5adac67d13fe775d98739b6692aaee379a). Gremlin Crew ran on Omega with Tirion from December 18, 2026 at 20:24:40 UTC through December 19 at 03:43:58 UTC in this excerpt. All 4,318 events retain their original timestamps. The export includes public source filenames, workflow stages and outcomes. It omits machine paths, internal identifiers and raw model output.
@@ -44,7 +54,7 @@ npm run crew -- --target ../GremlinTarget --id night-one --hours 8 --limit 104 -
 
 The single-file example checks the exact tolerance boundary. Author uses a targeted numeric hint for this comparison. The model picks the example values and expected result. General cases can be rejected if the model returns invalid output or fails to distinguish a mutation. The queue command ranks all eligible files. The optional `--deep` flag enables per-survivor checks for local targets. The hour setting is a maximum budget for starting more work. A file in progress can finish later. When work runs out, the program exits. No idle padding, generated timestamps or guaranteed six-hour claim. Schedule a single invocation with your OS scheduler if desired. Preserve the original log and review its start, end, interruptions and any failures before using it as evidence.
 
-Use a new ID per new shift. Reissue an unchanged command with its original ID to resume. A PID lock prevents concurrent use. Target HEAD, folder, options and Sonar project must still match. A fresh run after a crash is useful for recovery evidence. Use a separate uninterrupted run for the six-hour challenge.
+For manual `npm run crew` jobs, use a new ID per new shift. Reissue an unchanged command with its original ID to resume. A PID lock prevents concurrent use. Target HEAD, folder, options and Sonar project must still match. Use a separate uninterrupted run for the six-hour challenge.
 
 ## Investigate surviving mutations
 

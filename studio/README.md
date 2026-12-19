@@ -1,6 +1,8 @@
 # Gremlin Crew in Omega Studio
 
-Studio runs one focused check on `src/approx_equal.js`. The CLI and Studio use the same five roles and the same test and mutation checks. The overnight CLI has its own file queue and checkpoint files. Starting Studio does not import historical CLI runs.
+Start the unattended queue with `npm run night` after setup. In enhanced Studio, the **Night shift** panel shows the latest full public benchmark shift, file count, current role and last event time. Progress refreshes about once a minute. The monitor only reads public benchmark summaries from this machine. For private targets, open the local report.
+
+**Single-file demo** reveals the optional Studio input for a focused check on `src/approx_equal.js`. The native map and result belong to that separate Studio check. Both paths use the same five roles and verification checks. Opening Studio alone does not start another overnight job.
 
 ## Enhanced Studio
 
@@ -15,7 +17,7 @@ npm exec --package=@future-agi/omega@1.5.0 -- node studio/start.mjs
 With a local installation you can also set GREMLIN_OMEGA_DIR to the directory containing the installed omega.mjs and run `node studio/start.mjs`. Open the private link printed by Omega. Its default address here is [Gremlin Crew on port 4192](http://127.0.0.1:4192/#/e/gremlincrew). If prompted, use your local Studio key privately. A port already in use may cause Omega to select another port.
 
 - **Fit all** shows all seven nodes and switches to Map on narrow screens. Choose a stage to inspect the native node. The graph fits automatically when resized.
-- **Expand** opens more input space. Leave `{}` for the single pinned benchmark. The UI never changes the workflow's input permissions.
+- **Single-file demo** and then **Expand** open the optional JSON editor. Leave the prefilled value unchanged. The UI never changes the workflow's input permissions.
 - **File inspector** shows the current Studio receipt when available. The run menu also includes the published 84-file CLI excerpt. Pick a file and a step to see the recorded evidence. The published excerpt has probe locations, counts and outcomes. It omits per-mutant diffs, generated tests and private identifiers.
 - **Open report.json** reads a local CLI report in the browser tab. For the full comparison, select a file from runs/<id>/report.json. Source highlighting requires the exact public benchmark checkout. No private report is automatically included in the server page. Refresh the tab to drop manually opened data. Reports from an active run are snapshots.
 - **Offline copy** uses `node studio/export.mjs RUN_ID` for one completed shift or multiple space-separated IDs. Open `.omega/gremlin/inspection.html` to see the files or `.omega/gremlin/edge-cases.html` to start with the comparison. The inspector contains local test evidence. Keep it out of Git, screenshots of private code and public submissions.

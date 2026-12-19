@@ -3,12 +3,15 @@ import { createHash } from 'node:crypto';
 import { existsSync, cpSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve, join, basename } from 'node:path';
 import { git, initFixture } from './process.mjs';
+import { chooseShift, previousResults, prioritize } from './night.mjs';
 import { rank } from './scout.mjs';
 import { journal, save, load } from './journal.mjs';
 import { processFile } from './crew.mjs';
 
 const { values: args } = parseArgs({
   options: {
+    night: { type: 'boolean' },
+    pilot: { type: 'boolean' },
     id: { type: 'string' },
     target: { type: 'string' },
     file: { type: 'string' },
@@ -20,7 +23,45 @@ const { values: args } = parseArgs({
   },
 });
 const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
-const id = args.id ?? 'shift-' + Date.now();
+const automatic = Boolean(args.night || args.pilot);
+if (automatic) {
+  if (args.demo || args.id || args.publish || args.file || args.target || (args.night && args.pilot))
+    throw Error('Automatic shifts use trusted local settings only');
+  args.target = process.env.GREMLIN_TARGET || '../GremlinTarget';
+  args.deep = true;
+  args.limit = args.pilot ? '1' : process.env.GREMLIN_LIMIT || '200';
+  args.hours = args.pilot ? '0.5' : process.env.GREMLIN_HOURS || '8';
+}
+const targetPath = args.target && resolve(args.target);
+const revisionAtStart = automatic ? git(targetPath, 'rev-parse', 'HEAD') : undefined;
+if (
+  automatic &&
+  !process.env.GREMLIN_TARGET &&
+  revisionAtStart !== 'cc130a5adac67d13fe775d98739b6692aaee379a'
+)
+  throw Error(
+    'Automatic benchmark requires the pinned revision. Set GREMLIN_TARGET only for a trusted checkout.',
+  );
+function makeSettings(target, revision) {
+  return {
+    ...(args.deep ? { deep: true } : {}),
+    ...(automatic ? { policy: args.pilot ? 'pilot-v1' : 'night-v1' } : {}),
+    target,
+    revision,
+    project: args.demo ? '' : (process.env.SONAR_PROJECT_KEY ?? ''),
+    repo: args.publish ? process.env.GREMLIN_REPO : '',
+    example: Boolean(args.demo),
+    file: args.file ?? '',
+    hours: Number(args.hours ?? 12),
+    limit: Number(args.limit ?? 200),
+    base: process.env.GREMLIN_BASE ?? 'main',
+  };
+}
+const decision = args.night
+  ? chooseShift({ runs: resolve('runs'), settings: makeSettings(targetPath, revisionAtStart) })
+  : null;
+if (decision) console.log('Night shift', decision.action, decision.id);
+const id = decision?.id ?? args.id ?? (args.pilot ? 'pilot-' : 'shift-') + Date.now();
 if (!/^[a-z0-9][a-z0-9_-]{0,47}$/i.test(id)) throw Error('Use a short alphanumeric run ID');
 const example = Boolean(args.demo);
 if (args.deep && (example || args.publish))
@@ -33,7 +74,8 @@ const limit = Number(args.limit ?? 200);
 const hours = Number(args.hours ?? 12);
 if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isFinite(hours) || hours <= 0 || hours > 168)
   throw Error('Invalid run budget');
-const { log, read } = journal(dir);
+const skip = decision?.action === 'busy' || decision?.action === 'complete';
+const { log, read } = skip ? {} : journal(dir);
 const lock = join(dir, 'running.pid');
 function acquire() {
   if (existsSync(lock)) {
@@ -54,22 +96,11 @@ async function main() {
     initFixture(target);
   }
   const revision = git(target, 'rev-parse', 'HEAD');
-  const project = example ? '' : (process.env.SONAR_PROJECT_KEY ?? '');
-  const repo = args.publish ? process.env.GREMLIN_REPO : '';
+  if (automatic && revision !== revisionAtStart) throw Error('Target changed before start');
+  const settings = makeSettings(target, revision);
+  const { project, repo } = settings;
   if (args.publish && (!project || !repo || !process.env.GITHUB_TOKEN || !process.env.SONAR_TOKEN))
     throw Error('Publication requires an explicit repository, SonarQube project and both tokens');
-  const settings = {
-    ...(args.deep ? { deep: true } : {}),
-    target,
-    revision,
-    project,
-    repo,
-    example,
-    file: args.file ?? '',
-    hours,
-    limit,
-    base: process.env.GREMLIN_BASE ?? 'main',
-  };
   const plan = join(dir, 'plan.json');
   let saved = load(plan);
   if (saved && JSON.stringify(saved.settings) !== JSON.stringify(settings))
@@ -81,7 +112,8 @@ async function main() {
       .filter((f) => /^src\/[\w-]+\.(js|ts)$/.test(f));
     const history = git(target, 'log', '-80', '--format=', '--name-only', revision, '--', 'src');
     const metrics = project ? await (await import('./remote.mjs')).scoutMetrics(project) : {};
-    const ranked = rank(files, history, metrics.coverage, metrics.issues);
+    const baseRank = rank(files, history, metrics.coverage, metrics.issues);
+    const ranked = automatic ? prioritize(baseRank, previousResults(resolve('runs'), settings)) : baseRank;
     const queue = ranked.filter((r) => !args.file || r.file === args.file).slice(0, limit);
     if (!queue.length) throw Error('No matching source files in target HEAD');
     saved = { settings, started, queue };
@@ -114,7 +146,12 @@ async function main() {
     let row = load(file);
     if (!row) {
       if (Date.now() >= saved.started + hours * 3600000) break;
-      log('file_started', { file: item.file, key });
+      log('file_started', {
+        file: item.file,
+        key,
+        priority: item.priorityReason,
+        findings: item.issues?.length,
+      });
       try {
         row = await processFile({
           target,
@@ -186,9 +223,13 @@ async function main() {
   }
   console.log(join(dir, 'index.html'));
 }
-acquire();
-try {
-  await main();
-} finally {
-  unlinkSync(lock);
+if (skip) {
+  console.log('Existing shift · no duplicate work started.', join(dir, 'index.html'));
+} else {
+  acquire();
+  try {
+    await main();
+  } finally {
+    unlinkSync(lock);
+  }
 }

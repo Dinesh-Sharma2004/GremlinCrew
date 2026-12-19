@@ -8,6 +8,7 @@ import { compile } from './author.mjs';
 import { describe, survived } from './gremlin.mjs';
 import { judge, guard } from './judge.mjs';
 import { createProbe, explore } from './probes.mjs';
+import { eligible } from './night.mjs';
 import { invalidProposal } from './retry.mjs';
 
 export function memo(dir, key, log) {
@@ -82,16 +83,29 @@ export function createCrew({
   async function investigate(before) {
     const source = readFileSync(join(work, file), 'utf8');
     const probe = createProbe({ dir, work, file, source });
-    const result = await explore({ author, source, file, before, once, log, deadline, probe });
+    const result = await explore({
+      author,
+      source,
+      file,
+      before,
+      once,
+      log,
+      deadline,
+      probe,
+      issues: item.issues,
+    });
     log('investigation', { probed: result.probes.length, cases: result.cases.length });
     if (result.error || inconclusive(before)) return result;
     return { ...result, code: compile(file, result.cases) };
   }
   async function request(attempt, feedback = []) {
     const before = read('gremlin');
-    if (!before.some(survived)) return { skip: true };
+    if (!eligible(before)) {
+      log('author_skipped', { reason: inconclusive(before) ? 'inconclusive baseline' : 'no survivors' });
+      return { skip: true };
+    }
     if (deep && attempt === 0) return once('proposal-0', () => investigate(before));
-    if (inconclusive(before)) return { skip: true };
+
     return once('proposal-' + attempt, async () => {
       let cases;
       try {
@@ -100,6 +114,7 @@ export function createCrew({
           file,
           before,
           feedback,
+          issues: item.issues,
           example,
           log,
         });

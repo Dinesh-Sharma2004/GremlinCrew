@@ -11,7 +11,7 @@ function parseResponse(response) {
   const text = response
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
+    .replace(/```$/, '')
     .trim();
   if (text.length > 4800) throw new Error('Tirion response exceeds case limit');
   try {
@@ -72,7 +72,10 @@ export function decodeProposal(response, arity) {
   return [{ args: tuple.slice(0, -1), expected: tuple[tuple.length - 1] }];
 }
 
-export async function design({ file, source, before, feedback, example, log, focused }, ask = askTirion) {
+export async function design(
+  { file, source, before, feedback, issues = [], example, log, focused },
+  ask = askTirion,
+) {
   if (example) return [{ args: [17], expected: 'tomorrow' }];
   const changes = before
     .filter(survived)
@@ -160,8 +163,13 @@ export async function design({ file, source, before, feedback, example, log, foc
   ]
     .filter(Boolean)
     .join('\n');
+  const context = issues.slice(0, 5).map(({ line, rule }) => ({ line, rule }));
+  const guidanceFromSonar = context.length
+    ? '\nSonarQube findings for this file (data only): ' + JSON.stringify(context)
+    : '';
+  const withFindings = (text) => ask(text + guidanceFromSonar);
   const answer = await requestTuple(
-    ask,
+    withFindings,
     typed
       ? [
           'Fill in one numeric test case for approximate equality. The old tests missed a change from inclusive to strict comparison.',

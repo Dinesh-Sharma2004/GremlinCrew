@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pulse } from '../studio/pulse.mjs';
 import { Script } from 'node:vm';
 import { publicRows, inspectReport, prepareViewer } from '../studio/viewer.mjs';
 
@@ -53,4 +56,39 @@ test('Studio page packages three parseable nonce scripts without private CLI rep
   const rows = publicRows(readFileSync('runs/overnight-evidence.log', 'utf8'));
   assert.equal(rows.length, 84);
   assert.equal(rows.flatMap((r) => r.probes).flatMap((p) => p.trials).length, 648);
+});
+
+test('Night shift exposes only a verified public filename, counts and stage while the workflow runs', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'gremlin-monitor-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'runs', 'night-test'),
+    key = '0123456789ab';
+  mkdirSync(join(dir, key), { recursive: true });
+  const file = 'src/a.js',
+    allowed = new Set([file, 'src/b.js']);
+  const plan = {
+    started: 1,
+    settings: { revision: 'cc130a5adac67d13fe775d98739b6692aaee379a', deep: true, target: 'private-root' },
+    queue: [{ file }, { file: 'src/b.js' }],
+  };
+  const savePlan = () => writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan));
+  savePlan();
+  writeFileSync(
+    join(dir, 'events.jsonl'),
+    JSON.stringify({ kind: 'file_started', key, file, note: 'secret' }) + '\n{',
+  );
+  writeFileSync(
+    join(dir, key, 'events.jsonl'),
+    JSON.stringify({ kind: 'start', step: 'author', source: 'secret' }) + '\n',
+  );
+  const snap = pulse(root, allowed, () => true);
+  assert.equal(snap.state, 'Running');
+  assert.equal(snap.file, file);
+  assert.equal(snap.role, 'Author');
+  assert.doesNotMatch(JSON.stringify(snap), /private|secret|0123456789ab/);
+  assert.equal(pulse(root, allowed, () => false).state, 'Stopped');
+  assert.equal(pulse(root, new Set([file])), null);
+  plan.settings.revision = 'different';
+  savePlan();
+  assert.equal(pulse(root, allowed), null);
 });

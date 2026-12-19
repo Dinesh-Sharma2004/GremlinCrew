@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-19T05:08:40.755Z",
+  "at": "2026-12-19T05:40:22.074Z",
   "revision": "fdadc10",
-  "build": "1d572294fb4cc146b82b6d215fe8cfece40bb764d87dd5246aabb5b0ab18ceb1",
+  "build": "cfc2978f794f603f849666ba6f4655c813bdcbcf948dcdee9afcc405f9c80daa",
   "results": [
     {
       "file": "src/designer.mjs",

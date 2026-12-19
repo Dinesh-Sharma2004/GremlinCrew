@@ -230,12 +230,84 @@ function connectInspector(sample, css, nonce) {
     dialog.showModal();
     render();
   };
+  const extract = (html) => {
+    const match = /<meta name="gc-progress" content="([^"]*)">/.exec(html);
+    return match ? JSON.parse(decodeURIComponent(match[1])) : null;
+  };
+  let progress = JSON.parse(
+    decodeURIComponent(doc.querySelector('meta[name=gc-progress]')?.content || 'null'),
+  );
+  let stale = false;
+  const statusText = () => {
+    if (stale) return ['Status unavailable', 'Waiting for the next update'];
+    if (!progress) return ['No benchmark running', 'Start with npm run night in the project folder'];
+    const { state, done, queued, file, role, clean, rejected, held, errors, at } = progress;
+    const active = state === 'Running';
+    const time = at ? new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    return [
+      state + ' · ' + done + '/' + queued + ' files',
+      active && file
+        ? (role || 'Starting') + ' · ' + file
+        : [clean + ' clean', rejected + ' rejected', held + ' held', errors + ' errors'].join(' · '),
+      time,
+    ];
+  };
+  function displayShift() {
+    const slot = doc.querySelector('.workspace-main .composer:has(.gc-omega-input)');
+    if (!slot) return;
+    const [state, detail, time] = statusText();
+    let panel = slot.querySelector('.gc-shift');
+    if (!panel) {
+      panel = make('section', '', 'gc-shift');
+      panel.setAttribute('aria-label', 'Night shift monitor');
+      const text = make('div');
+      const label = make('strong', 'Night shift');
+      text.append(label, make('span'), make('small'));
+      const toggle = make('button', 'Single-file demo');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.onclick = () => {
+        const expanded = slot.classList.toggle('gc-demo-open');
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = expanded ? 'Close demo' : 'Single-file demo';
+      };
+      panel.append(text, toggle);
+      slot.prepend(panel);
+    }
+    const top = panel.querySelector('span'),
+      bottom = panel.querySelector('small');
+    if (top.textContent !== state) top.textContent = state;
+    const caption = detail + (time ? ' · Last event ' + time : '');
+    if (bottom.textContent !== caption) bottom.textContent = caption;
+    const active = progress?.state === 'Running' && !stale;
+    if (panel.classList.contains('gc-watching') !== active) panel.classList.toggle('gc-watching', active);
+  }
+  async function refreshShift() {
+    if (doc.hidden) return;
+    try {
+      const res = await fetch('/', {
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) throw Error();
+      progress = extract(await res.text());
+      stale = false;
+    } catch {
+      stale = true;
+    }
+    displayShift();
+  }
+  setInterval(refreshShift, 30000);
+  doc.addEventListener('visibilitychange', refreshShift);
   function preview() {
+    displayShift();
     const empty = doc.querySelector('.workspace-main .story-empty');
     if (!empty || empty.querySelector('.gc-sample')) return;
     const card = make('section', '', 'gc-sample');
     const heading = make('header');
-    heading.append(make('h2', 'src/approx_equal.js'), make('span', 'Studio target · line 13', 'gc-hint'));
+    heading.append(make('h2', 'src/approx_equal.js'), make('span', 'Demo target · line 13', 'gc-hint'));
     const code = make(
       'pre',
       (original.get('src/approx_equal.js') || '')
@@ -248,7 +320,7 @@ function connectInspector(sample, css, nonce) {
     const inspect = make('button', 'Browse ' + sample.rows.length + ' files →');
     inspect.type = 'button';
     inspect.onclick = () => globalThis.openGremlinInspector();
-    footer.append(make('span', 'Use {} to run the pinned file.'), inspect);
+    footer.append(make('span', 'Single-file demo · separate from the night shift.'), inspect);
     card.append(heading, code, footer);
     empty.append(card);
   }

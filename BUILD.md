@@ -43,3 +43,9 @@ OpenAI Codex specified the interface, integrated the generated code, wrote the l
 Tirion Build with OpenAI wrote the proposal decoder and check aggregation fixes in `sess_7cba64ea6b4b85d5`, the illustrative CI job replay in `sess_ab3bca1559fc2586` and the comparison screen in `sess_7abbfb9bbc04da74`. Codex wrote the cases, Omega replay harness and tests, integrated the comparison screen, and adapted the [layout](studio/README.md#layout) using Unslop.
 
 The [saved replay](studio/scenarios.json) compares 20 project cases with commit `fdadc10` and eight illustrative CI cases with a deliberately order-sensitive implementation. Fourteen mismatches became passes and all fourteen controls stayed correct. The gate tests use simulated evidence. The replay does not establish a live SonarQube decision on a target pull request.
+
+## Automatic shifts and live SonarQube review
+
+Tirion Build with OpenAI drafted the automatic shift selector and the survivor ranking in session `sess_acc456b1ca18190d`. It wrote the Omega review provider in `sess_fc53cc250cd8ee9d`. Codex integrated the CLI, corrected event and handoff field names, reused the existing durable writes, added the SonarQube reader and narrow repair policy, and built the progress display and tests.
+
+In the [separate live review](EVIDENCE.md), Omega called Tirion to propose the parser edit for S8786. Codex applied the checked line locally. A second Omega job called Tirion to design the probability endpoint tests on the public benchmark. The previously recorded long run predates these changes.

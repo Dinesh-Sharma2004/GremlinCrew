@@ -1,3 +1,4 @@
+import { pulse } from './pulse.mjs';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -163,6 +164,9 @@ export function prepareViewer(root) {
   const css = JSON.stringify(view('inspector.css'));
   const nonce = ' nonce="__OMEGA_STUDIO_CSP_NONCE__"';
   return (
+    '<meta name="gc-progress" content="' +
+    encodeURIComponent(JSON.stringify(pulse(root, new Set(Object.keys(sources))))) +
+    '">' +
     '<style' +
     nonce +
     '>' +

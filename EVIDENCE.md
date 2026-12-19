@@ -1,0 +1,36 @@
+# What the night shift actually did
+
+Gremlin Crew looks for places where a test suite stays green after a meaningful code change. It proposes a regression test and holds it for review. A surviving mutation is evidence of a possible gap in the tests. It does not by itself establish a production bug.
+
+## Four things to verify
+
+| Question | Evidence | What still needs checking |
+| --- | --- | --- |
+| Did Tirion and SonarQube change the code? | [Build sessions](BUILD.md), [resolved issues](https://sonarcloud.io/project/issues?id=Dinesh-Sharma2004_GremlinCrew&resolved=true) and [integration assertion fix](https://github.com/Dinesh-Sharma2004/GremlinCrew/commit/fdadc10bd0b57ea97470fde2f95b66ce0210f3c6). On commit 754581a the quality gate passed with 90.3% new-code coverage. | Use the latest [main gate](https://sonarcloud.io/dashboard?id=Dinesh-Sharma2004_GremlinCrew) and its analyzed commit when judging. |
+| Can Omega run unattended and resume? | The [overnight log](runs/overnight-evidence.log) spans 7 h 19 min and covers 84 completed files on a real checkout. The [recovery drill](scripts/recovery.mjs) terminates a separate process inside Judge, restarts it and asserts that completed work ran once. | Record the actual interruption in the demo. The interrupted fixture and long run are separate. |
+| Do the tools work together? | In the [follow-up log](runs/verification-evidence.log), Omega read a live SonarQube issue, asked Tirion for a one-line change, checked it and held the result. The benchmark also used Tirion to propose tests. | No target pull request has a verified green analysis. The simulated PR checks in Edge cases do not count as live evidence. |
+| Would a team run it? | The queue uses history, optional Sonar findings and prior unresolved mutations. A matching active run blocks a duplicate. Reports show rejections, unsupported cases, errors, and local successes separately. | The prior long run yielded just one locally verified test. Measure the improvement across a whole new shift before extrapolating from the pilot. |
+
+## Real SonarQube finding on the tool
+
+[GitHub CI](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50449274113) passed on [754581a](https://github.com/Dinesh-Sharma2004/GremlinCrew/commit/754581a39a4456659af09761e9de1c7c13f1198a). A passing gate still allowed [S8786 in the proposal decoder](https://sonarcloud.io/project/issues?id=Dinesh-Sharma2004_GremlinCrew&open=AaKMyfWcmly3cZBwv4Uq). The closing-fence expression tried matching leading whitespace repeatedly. Tirion removed that redundant match because the following trim already handles it.
+
+Run `npm run sonar:review` to check the public GremlinCrew project against the checked-out commit. Scout checks the analysis revision and reads the first 100 unresolved issues. Gremlin selects at most one supported redundant whitespace match before a literal suffix and a final trim. Author requests an edit from Tirion. Judge allows only that narrow change and checks syntax and trim examples. Reporter saves a local candidate for review. No edit is applied to the repository by this command. Existing reports are reused for that revision. A different commit or no matching finding can produce a different outcome. The [parser tests](tests/night.test.mjs) cover fenced JSON and long whitespace.
+
+## Real benchmark pilot
+
+The earlier [overnight excerpt](runs/overnight-evidence.log) records zero gains for [the Bernoulli distribution function](https://github.com/simple-statistics/simple-statistics/blob/cc130a5adac67d13fe775d98739b6692aaee379a/src/bernoulli_distribution.js#L18-L27). During a separate no-input pilot, Scout ranked this file first using the prior completed local shift. Two strict comparisons had survived changes to inclusive comparisons.
+
+| Input | Expected distribution | Why this test matters |
+| --- | --- | --- |
+| 0 | [1, 0] | Rejecting zero excludes a valid probability. |
+| 1 | [0, 1] | Rejecting one excludes the other valid endpoint. |
+
+Tirion proposed both cases. Their isolated probes distinguished the changed functions. The original full suite passed three times after adding the tests. Stryker caught **13 of 14 mutations**, up from **11 of 14**. The remaining mutation clears an error message. Two attempts threw on the unchanged input, so both were rejected. The patch was held because the benchmark had no PR gate. The [filtered follow-up log](runs/verification-evidence.log) separates the Sonar review, pilot and crash fixture. This 147-second pilot used OpenAI through Tirion. The earlier long shift used a local model. The selection policy also changed, so this is not a controlled comparison of model providers.
+
+## How to reproduce the evaluation
+
+1. Use the [setup instructions](README.md#run-with-tirion) and run `npm run night` once. No JSON, filenames or run ID are required. Leave it unattended. The budget is a ceiling, so measure actual time from the log.
+2. Check the printed report and inspect rejected files as well as held tests. Inspect `plan.json` locally for the file selection rationale. A fresh checkout starts with Git history and any configured Sonar metrics. A later run can use prior receipts for the same target and revision.
+3. Run `npm run recovery` on the disposable example. A pass requires one baseline, one proposal, three suite passes, one retest, and one final receipt. An interrupted, unsaved operation may have to run again.
+4. Use `npm run coverage` for the full local suite. Verify the GitHub commit, analysis revision and SonarQube gate together. Keep credentials, private report files and raw session traces out of the demo.

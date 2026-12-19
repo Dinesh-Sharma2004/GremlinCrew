@@ -62,10 +62,10 @@ export function createProbe({ dir, work, file, source }) {
   };
 }
 
-async function attemptCase({ author, probe, log, file, source }, mutation, feedback) {
+async function attemptCase({ author, probe, log, file, source, issues }, mutation, feedback) {
   let cases;
   try {
-    cases = await author({ file, source, before: [mutation], feedback, log, focused: true });
+    cases = await author({ file, source, before: [mutation], issues, feedback, log, focused: true });
   } catch (e) {
     if (!invalidProposal(e)) throw e;
     return { outcome: e.message };

@@ -12,3 +12,4 @@ lcov.info
 *.log
 !/runs/overnight-evidence.log
 .omega/
+!/runs/verification-evidence.log

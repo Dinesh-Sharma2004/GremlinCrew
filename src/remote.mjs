@@ -160,7 +160,10 @@ export function publisher(
     for (let n = 0; n < polls; n++) {
       if (n) await sleep(15000);
       const checks = await gh('/commits/' + sha + '/check-runs');
-      if (!checks.check_runs.some((c) => c.app?.slug === 'sonarcloud' && c.status === 'completed')) continue;
+      if (!Array.isArray(checks?.check_runs)) continue;
+      // A green first page cannot establish agreement across a partial list.
+      if (checks.total_count != null && checks.total_count !== checks.check_runs.length) continue;
+      if (!checks.check_runs.some((c) => c?.app?.slug === 'sonarcloud' && c.status === 'completed')) continue;
       const status = await api('qualitygates/project_status', {
         projectKey: project,
         pullRequest: pr.number,

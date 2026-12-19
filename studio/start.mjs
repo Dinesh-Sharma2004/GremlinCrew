@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { join, delimiter, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { prepareViewer } from './viewer.mjs';
+import { monitor } from './pulse.mjs';
+import { prepareViewer, benchmarkSources } from './viewer.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -59,6 +60,16 @@ const child = spawn(
     env: { ...process.env, OMEGA_FI_TRACING: 'off' },
   },
 );
+const stopMonitor = monitor(
+  root,
+  ui,
+  new Set(
+    Object.keys(
+      benchmarkSources(resolve(process.env.GREMLIN_STUDIO_TARGET || join(root, '../GremlinTarget'))),
+    ),
+  ),
+);
+child.once('close', stopMonitor);
 child.on('error', (e) => {
   console.error(e.message);
   process.exitCode = 1;
