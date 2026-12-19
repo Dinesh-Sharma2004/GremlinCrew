@@ -1,10 +1,10 @@
 # Building Gremlin Crew
 
-The [Night Shift challenge](https://www.wemakedevs.org/hackathons/nightshift) motivated the test-debt workflow. The implementation follows Omega's [checkpoint example 39](https://github.com/future-agi/omega/tree/main/examples/cookbook/39-crash-safe-workflow), [scheduled example 41](https://github.com/future-agi/omega/tree/main/examples/cookbook/41-nightly-scheduled-agent) and [CLI worker example 52](https://github.com/future-agi/omega/tree/main/examples/cookbook/52-supervise-cli-subagents). Scheduling is left to the host. The program processes a finite queue.
+The [Night Shift challenge](https://www.wemakedevs.org/hackathons/nightshift) motivated the test-debt workflow. The implementation follows Omega's [checkpoint example 39](https://github.com/future-agi/omega/tree/main/examples/cookbook/39-crash-safe-workflow), [scheduled example 41](https://github.com/future-agi/omega/tree/main/examples/cookbook/41-nightly-scheduled-agent) and [CLI worker example 52](https://github.com/future-agi/omega/tree/main/examples/cookbook/52-supervise-cli-subagents). The host invokes a local scheduling check every ten minutes. The program processes a finite queue.
 
 ## Build provenance
 
-Sonar Tirion CLI 0.5.0.983 ran against local Qwen3.5-2B in llama.cpp. The build began with the supplied planning prompt. Headless Build sessions then produced source drafts. OpenAI Codex prepared focused specifications, corrected the drafts, and authored substantial parts of the implementation, including the execution layer, retry orchestration, GitHub and SonarQube adapters, test suite, and report. An earlier project, RelayProof, provided the starting layout, journal, CLI bridge and CI template. The mutation-testing workflow is separate. Use this disclosure and show the actual sessions when explaining how the code was written.
+Sonar Tirion CLI 0.5.0.983 ran against local Qwen3.5-2B in llama.cpp. The build began with the supplied planning prompt. Headless Build sessions then produced source drafts. OpenAI’s standalone coding assistant prepared focused specifications, corrected the drafts, and authored substantial parts of the implementation, including the execution layer, retry orchestration, GitHub and SonarQube adapters, test suite, and report. An earlier project, RelayProof, provided the starting layout, journal, CLI bridge and CI template. The mutation-testing workflow is separate. Use this disclosure and show the actual sessions when explaining how the code was written.
 
 Local Tirion references for the development machine include the following.
 
@@ -17,7 +17,7 @@ Local Tirion references for the development machine include the following.
 | sess_b1819b0a884480ec | Test source compiler draft |
 | sess_b7e33c33d8a3d674 | Sonar adapter attempt, truncated |
 | sess_97ef3610380fbd1e | Reporter attempt, timed out |
-| sess_afeec89eb7e72d30 | Response budget retry draft, reviewed and completed in Codex |
+| sess_afeec89eb7e72d30 | Response budget retry draft, reviewed and completed with the separate OpenAI assistant |
 
 Use `tirion sessions show SESSION_ID` under the original local profile. Review exports before sharing. These local references cannot prove eligibility or replace a recorded demo.
 
@@ -28,24 +28,33 @@ Use `tirion sessions show SESSION_ID` under the original local profile. Review e
 - Stryker 10's JSON reports use one-based source coordinates. The first run of the statistics library also needed TypeScript installed to read its tsconfig.
 - A small model can return nested or unparseable test data. The runtime accepts only literal cases. The design prompt uses positional values and includes a focused boundary hint for relative-error comparisons. Assess these results separately from an unaided generalization to other source files.
 - Failed generation, missing gates, and rejected changes are separate outcomes. A hardware interruption between receipt writes can repeat the active step. See [Stryker's incremental mode](https://stryker-mutator.io/docs/stryker-js/incremental/) for partial progress behavior.
-- A 104-file local trial ended after 2h 00m 38s. Fourteen Tirion responses exhausted the output budget and Stryker omitted two files with zero mutants from its JSON file map. The retry path now uses a compact single-mutation prompt. Codex added targeted probes, a check against Stryker's instrumentation and dry-run logs, and regression tests. Only measured time from a fresh run is usable as uninterrupted evidence.
+- A 104-file local trial ended after 2h 00m 38s. Fourteen Tirion responses exhausted the output budget and Stryker omitted two files with zero mutants from its JSON file map. The retry path now uses a compact single-mutation prompt. The separate OpenAI assistant added targeted probes, a check against Stryker's instrumentation and dry-run logs, and regression tests. Only measured time from a fresh run is usable as uninterrupted evidence.
 - Each target uses an isolated Git checkout. The [overnight excerpt](runs/overnight-evidence.log) records more than seven hours of the local Omega workflow. The benchmark patch stayed local. GitHub Actions checks the Gremlin Crew repository on each push to main.
-- Codex added the [Studio entry](omega.workflow.mjs) after the overnight shift started. It uses the same five roles for a separate single-file run. The overnight excerpt comes from the CLI.
+- The separate OpenAI assistant added the [Studio entry](omega.workflow.mjs) after the overnight shift started. It uses the same five roles for a separate single-file run. The overnight excerpt comes from the CLI.
 
 ## Studio file inspection
 
 Tirion Build with an OpenAI ChatGPT profile (GPT-6.3 Astra) wrote the native controls and auto-fit behavior in studio/view/native.js and the file inspector and styles in studio/view/inspector.js and inspector.css. The corresponding local sessions are sess_e3d38f19362a2a11 and sess_0ceaca878491ba74. The first full inspector generation exceeded the requested output budget. The successful retry used a larger budget.
 
-OpenAI Codex specified the interface, integrated the generated code, wrote the launcher, report projection, local import and export, Studio receipt rendering, layout adjustments and regression tests, and verified the result in a browser. These changes follow the earlier overnight excerpt. The OpenAI Studio check, local overnight CLI run and fixed recovery fixture are separate evidence.
+OpenAI’s standalone coding assistant specified the interface, integrated the generated code, wrote the launcher, report projection, local import and export, Studio receipt rendering, layout adjustments and regression tests, and verified the result in a browser. These changes follow the earlier overnight excerpt. The OpenAI Studio check, local overnight CLI run and fixed recovery fixture are separate evidence.
 
 ## Edge case comparison
 
-Tirion Build with OpenAI wrote the proposal decoder and check aggregation fixes in `sess_7cba64ea6b4b85d5`, the illustrative CI job replay in `sess_ab3bca1559fc2586` and the comparison screen in `sess_7abbfb9bbc04da74`. Codex wrote the cases, Omega replay harness and tests, integrated the comparison screen, and adapted the [layout](studio/README.md#layout) using Unslop.
+Tirion Build with OpenAI wrote the proposal decoder and check aggregation fixes in `sess_7cba64ea6b4b85d5`, the illustrative CI job replay in `sess_ab3bca1559fc2586` and the comparison screen in `sess_7abbfb9bbc04da74`. The separate OpenAI assistant wrote the cases, Omega replay harness and tests, integrated the comparison screen, and adapted the [layout](studio/README.md#layout) using Unslop.
 
 The [saved replay](studio/scenarios.json) compares 20 project cases with commit `fdadc10` and eight illustrative CI cases with a deliberately order-sensitive implementation. Fourteen mismatches became passes and all fourteen controls stayed correct. The gate tests use simulated evidence. The replay does not establish a live SonarQube decision on a target pull request.
 
 ## Automatic shifts and live SonarQube review
 
-Tirion Build with OpenAI drafted the automatic shift selector and the survivor ranking in session `sess_acc456b1ca18190d`. It wrote the Omega review provider in `sess_fc53cc250cd8ee9d`. Codex integrated the CLI, corrected event and handoff field names, reused the existing durable writes, added the SonarQube reader and narrow repair policy, and built the progress display and tests.
+Tirion Build with OpenAI drafted the automatic shift selector and the survivor ranking in session `sess_acc456b1ca18190d`. It wrote the Omega review provider in `sess_fc53cc250cd8ee9d`. The separate OpenAI assistant integrated the CLI, corrected event and handoff field names, reused the existing durable writes, added the SonarQube reader and narrow repair policy, and built the progress display and tests.
 
-In the [separate live review](EVIDENCE.md), Omega called Tirion to propose the parser edit for S8786. Codex applied the checked line locally. A second Omega job called Tirion to design the probability endpoint tests on the public benchmark. The previously recorded long run predates these changes.
+In the [separate live review](EVIDENCE.md), Omega called Tirion to propose the parser edit for S8786. The separate OpenAI assistant applied the checked line locally. A second Omega job called Tirion to design the probability endpoint tests on the public benchmark. The previously recorded long run predates these changes.
+
+## Change set 2
+
+Tool: <fill in>
+Sessions: <fill in>
+
+Tirion Build used an OpenAI provider for the shift CLI and configuration tests, recovery and gate handling, the scheduler, reporting, verification, observation and input validation. One generation exceeded its output limit. A subsequent request returned the validation module and tests. The separate OpenAI assistant split the generated work into changes, reviewed and integrated the code, added tests, produced the documentation and ran the checks.
+
+The [filtered event stream](runs/public-night-02/report.json) preserves the 4,891 original timestamps, stage names and public outcomes from the earlier local shift. File names were checked against the pinned public Git tree. The verifier returned the same duration, longest gap, repeat and reuse counts on both copies. Use `npm run verify-log -- public-night-02` to reproduce the check. This shift predates change set 2. The recovery fixture and simulated PR feedback tests are separate runs.

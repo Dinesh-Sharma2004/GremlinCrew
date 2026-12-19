@@ -13,3 +13,6 @@ lcov.info
 !/runs/overnight-evidence.log
 .omega/
 !/runs/verification-evidence.log
+!/runs/public-night-02/
+/runs/public-night-02/*
+!/runs/public-night-02/report.json
