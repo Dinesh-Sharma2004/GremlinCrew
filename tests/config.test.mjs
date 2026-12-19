@@ -114,7 +114,12 @@ test('config supplies settings without admitting unknown keys or starting file w
   const dir = join(cwd, 'runs', config.id);
   assert.equal(existsSync(join(dir, 'running.pid')), false);
   assert.equal(existsSync(join(dir, 'report.json')), false);
+  const eventPath = join(dir, 'events.jsonl');
+  const withTail =
+    readFileSync(eventPath, 'utf8') + JSON.stringify({ kind: 'note', at: '2026-12-20T01:00:00Z' }) + '\n';
+  writeFileSync(eventPath, withTail);
   const resumed = configured(cwd, config);
+  assert.equal(readFileSync(eventPath, 'utf8'), withTail);
   assert.equal(resumed.status, 0, resumed.stderr);
   assert.deepEqual(readPlan(cwd, config.id), plan);
   const events = join(dir, 'events.jsonl');

@@ -343,7 +343,7 @@ function printFailures(rows, errors) {
 
 async function finishShift(shift, errors, now) {
   const { dir, saved, report, deadline, read, log } = shift;
-  if (read().at(-1)?.kind !== 'shift_finished')
+  if (!read().some((e) => e.kind === 'shift_finished'))
     log('shift_finished', {
       files: report.rows.length,
       errors,
@@ -352,7 +352,10 @@ async function finishShift(shift, errors, now) {
       reason: now() >= deadline ? 'budget' : 'queue_exhausted',
     });
   if (report.rows.length) {
-    report.events = [...report.events.filter((e) => e.kind !== 'shift_finished'), read().at(-1)];
+    report.events = [
+      ...report.events.filter((e) => e.kind !== 'shift_finished'),
+      read().findLast((e) => e.kind === 'shift_finished'),
+    ];
     await writeReport(dir, report);
   }
   if (errors) printFailures(report.rows, errors);
