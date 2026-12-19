@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { prepareShift, readArgs, main } from '../src/cli.mjs';
+import { prepareShift, readArgs, main, sweep } from '../src/cli.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -305,5 +305,47 @@ test('Notification sees the rendered report and a delivery error leaves the jour
   assert.equal(
     JSON.parse(readFileSync(join(dir, 'events.jsonl'), 'utf8').trimEnd().split('\n').at(-1)).kind,
     'shift_finished',
+  );
+});
+
+test('Final sweep promotes only confirmed trees and isolates recheck errors', async (t) => {
+  const dir = workspace(t),
+    logs = [];
+  const rows = ['held', 'held', 'held', 'clean'].map((status, i) => ({
+    file: 'src/x' + i + '.js',
+    status,
+    pr: 'https://github.com/owner/project/pull/' + (i + 1),
+    key: 'file' + i,
+    tree: 'tree' + i,
+    reason: 'held',
+  }));
+  mkdirSync(join(dir, rows[0].key));
+  const seen = [];
+  await sweep(
+    {
+      dir,
+      settings: { repo: 'owner/project' },
+      report: { rows },
+      log: (kind, data) => logs.push([kind, data]),
+    },
+    async () => ({
+      recheck: () => async (number, tree) => {
+        seen.push([number, tree]);
+        if (number === 2) throw Error('offline');
+        return { gate: number === 1 ? 'OK' : 'pending', ready: number === 1 };
+      },
+    }),
+  );
+  assert.deepEqual(seen, [
+    [1, 'tree0'],
+    [2, 'tree1'],
+    [3, 'tree2'],
+  ]);
+  assert.equal(rows[0].reason, null);
+  assert.equal(JSON.parse(readFileSync(join(dir, rows[0].key, 'receipt.json'))).status, 'ready');
+  assert.equal(rows[2].status, 'held');
+  assert.deepEqual(
+    logs.map((x) => x[0]),
+    ['gate_recheck', 'gate_recheck_error', 'gate_recheck'],
   );
 });

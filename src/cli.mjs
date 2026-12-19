@@ -341,8 +341,40 @@ function printFailures(rows, errors) {
   process.exitCode = 1;
 }
 
-async function finishShift(shift, errors, { now, notify }) {
+export async function sweep(shift, remote) {
+  const { report, settings, log, dir } = shift;
+  for (const row of report.rows) {
+    if (row.status !== 'held' || !row.pr) continue;
+    let number;
+    try {
+      const link = new URL(row.pr);
+      const parts = link.pathname.split('/');
+      number = Number(parts[4]);
+      if (
+        link.origin !== 'https://github.com' ||
+        parts.slice(1, 3).join('/').toLowerCase() !== settings.repo.toLowerCase() ||
+        parts[3] !== 'pull' ||
+        !Number.isSafeInteger(number) ||
+        number <= 0
+      )
+        throw Error('Invalid review link');
+      const check = (await remote()).recheck(settings);
+      const { gate, ready } = await check(number, row.tree);
+      if (ready && gate === 'OK') {
+        const updated = { ...row, status: 'ready', gate, reason: null };
+        save(join(dir, row.key, 'receipt.json'), updated);
+        Object.assign(row, updated);
+      }
+      log('gate_recheck', { file: row.file, number, gate, ready });
+    } catch {
+      log('gate_recheck_error', { file: row.file, number });
+    }
+  }
+}
+
+async function finishShift(shift, errors, { now, notify, remote }) {
   const { dir, saved, report, deadline, read, log } = shift;
+  if (shift.publish && !read().some((e) => e.kind === 'shift_finished')) await sweep(shift, remote);
   if (!read().some((e) => e.kind === 'shift_finished'))
     log('shift_finished', {
       files: report.rows.length,
@@ -353,7 +385,7 @@ async function finishShift(shift, errors, { now, notify }) {
     });
   if (report.rows.length) {
     report.events = [
-      ...report.events.filter((e) => e.kind !== 'shift_finished'),
+      ...reportEvents(dir, report.rows, read).filter((e) => e.kind !== 'shift_finished'),
       read().findLast((e) => e.kind === 'shift_finished'),
     ];
     await writeReport(dir, report);
