@@ -117,7 +117,9 @@ function executableGit(file) {
 
 function benchmarkGitBinary(windows, runner, env, available) {
   if (!windows)
-    return ['/usr/bin/git', '/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find(available);
+    return ['/usr/bin/git', '/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((path) =>
+      available(path),
+    );
   const standard = 'C:\\Program Files\\Git\\cmd\\git.exe';
   if (available(standard)) return standard;
   const registered = registeredGit(runner, env);
