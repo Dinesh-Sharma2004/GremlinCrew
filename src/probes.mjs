@@ -68,7 +68,7 @@ async function attemptCase({ author, probe, log, file, source, issues }, mutatio
     cases = await author({ file, source, before: [mutation], issues, feedback, log, focused: true });
   } catch (e) {
     if (!invalidProposal(e)) throw e;
-    return { outcome: e.message };
+    return { outcome: e.message, invalid: true };
   }
   if (!cases.length) return { outcome: 'empty test proposal' };
   let outcome;
@@ -90,7 +90,7 @@ async function investigate(options, mutation, index) {
     trials.push(outcome);
     log('probe_result', { index, line: mutation.line, attempt: n + 1, outcome });
     if (outcome === 'distinguished') return { index, trials, entry };
-    if (outcome === 'unsupported export' || outcome === 'Tirion exceeded its response budget') break;
+    if (result.invalid || outcome === 'unsupported export') break;
     feedback = [
       outcome,
       'Try a different small input. Check argument types and the original result.',

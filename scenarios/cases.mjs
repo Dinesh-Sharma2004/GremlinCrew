@@ -203,7 +203,7 @@ export async function observe(item, implementations, original = false) {
     // Exercise the same JSON round trip that saves a proposal for the child process.
     return JSON.parse(JSON.stringify(candidate));
   } catch (error) {
-    if (error.message === 'Tirion returned invalid test data') return 'rejected';
+    if (error.message.startsWith('Tirion returned invalid test data')) return 'rejected';
     throw error;
   }
 }

@@ -14,7 +14,7 @@ function resolveCli(env) {
 
 export async function askTirion(prompt, source = process.env, purpose = 'test') {
   const env = { ...source };
-  for (const name of ['SONAR_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN']) delete env[name];
+  for (const name of ['SONAR_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN', 'GREMLIN_WEBHOOK_URL']) delete env[name];
   const binary = resolveCli(env);
   const tempDir = mkdtempSync(join(tmpdir(), 'gremlin-author-'));
   const instructionsPath = join(tempDir, 'instructions.txt');
@@ -78,7 +78,8 @@ export async function askTirion(prompt, source = process.env, purpose = 'test') 
       });
       child.on('close', (code) => {
         if (code === 0 && stdout.trim().length > 0) resolve(stdout.trim());
-        else if (diagnostic.includes('max_tokens')) reject(Error('Tirion exceeded its response budget'));
+        else if (/max_tokens|output-cap violation/.test(diagnostic))
+          reject(Error('Tirion exceeded its response budget'));
         else reject(Error('Tirion failed or returned empty output. Check provider settings. Exit ' + code));
       });
       child.on('error', () => reject(Error('Could not start Tirion. Check TIRION_BIN.')));
