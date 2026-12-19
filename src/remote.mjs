@@ -1,4 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
+import { prBody } from './pr-body.mjs';
 
 const sonarBase = 'https://sonarcloud.io/api/';
 const ghBase = 'https://api.github.com';
@@ -226,10 +227,7 @@ export function publisher(
         base,
         head: row.branch,
         draft: true,
-        body:
-          'Gremlin Crew killed ' +
-          row.verdict.gains.length +
-          ' additional mutants. Review after the SonarQube Cloud gate passes.',
+        body: prBody(row),
       }));
     log('draft', { number: pr.number, sha });
     return pollGate(pr, sha);

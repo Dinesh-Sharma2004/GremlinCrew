@@ -1,3 +1,4 @@
+import { prBody } from '../src/pr-body.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publisher, scoutMetrics, verifiedGate } from '../src/remote.mjs';
@@ -42,7 +43,7 @@ const row = {
   tree: 'tree',
   clean: true,
   passes: 3,
-  verdict: { reason: null, gains: [1] },
+  verdict: { reason: null, gains: [1], oldScore: 78.5714, newScore: 92.8571 },
   file: 'src/x.js',
   code: 'code',
   attempt: 0,
@@ -69,6 +70,7 @@ function fake({ ok = true, stale = false, existing = false } = {}) {
     if (route === '/git/commits/head') return { tree: { sha: 'tree' }, parents: [{ sha: 'rev' }] };
     if (route === '/pulls') {
       assert.equal(body.draft, true);
+      assert.equal(body.body, prBody(row));
       return pr;
     }
     if (route === '/pulls/11') return pr;
@@ -162,4 +164,22 @@ test('The environment sets the poll count and sleep occurs between attempts', as
     if (saved === undefined) delete process.env.GREMLIN_GATE_POLLS;
     else process.env.GREMLIN_GATE_POLLS = saved;
   }
+});
+
+test('Draft description shows verified percentages and the exact reproduction path', () => {
+  const body = prBody(row);
+  for (const text of [
+    row.path,
+    row.file,
+    'no source file changes',
+    '78.6% → 92.9%',
+    '1 newly killed',
+    'none lost',
+    'suite passed 3 times',
+    'draft until the SonarQube Cloud gate passes on this exact head',
+    'node --test ' + row.path,
+    'Stryker',
+    'nothing merges automatically',
+  ])
+    assert.ok(body.includes(text), text);
 });
