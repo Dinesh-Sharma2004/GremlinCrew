@@ -277,3 +277,33 @@ test('Scout records real counts from its injected SonarQube reader', async (t) =
   assert.equal(first.coverage, 1);
   assert.equal(first.issues, 0);
 });
+
+test('Notification sees the rendered report and a delivery error leaves the journal finished', async (t) => {
+  const { target } = fixture(workspace(t)),
+    id = 'notify-' + Date.now(),
+    dir = join(process.cwd(), 'runs', id);
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let notified;
+  const services = {
+    now: () => 100,
+    processItem: async ({ item, key, dir: folder }) => {
+      mkdirSync(folder, { recursive: true });
+      return { ...item, key, status: 'clean', passes: 0, before: [] };
+    },
+    notify: async (report, path) => {
+      notified = [report.events.at(-1).kind, existsSync(join(path, 'index.html'))];
+      throw Error('offline');
+    },
+  };
+  const env = process.env.SONAR_PROJECT_KEY;
+  delete process.env.SONAR_PROJECT_KEY;
+  t.after(() => {
+    if (env !== undefined) process.env.SONAR_PROJECT_KEY = env;
+  });
+  await main({ id, target, limit: 1 }, services);
+  assert.deepEqual(notified, ['shift_finished', true]);
+  assert.equal(
+    JSON.parse(readFileSync(join(dir, 'events.jsonl'), 'utf8').trimEnd().split('\n').at(-1)).kind,
+    'shift_finished',
+  );
+});

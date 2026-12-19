@@ -341,7 +341,7 @@ function printFailures(rows, errors) {
   process.exitCode = 1;
 }
 
-async function finishShift(shift, errors, now) {
+async function finishShift(shift, errors, { now, notify }) {
   const { dir, saved, report, deadline, read, log } = shift;
   if (!read().some((e) => e.kind === 'shift_finished'))
     log('shift_finished', {
@@ -357,6 +357,13 @@ async function finishShift(shift, errors, now) {
       read().findLast((e) => e.kind === 'shift_finished'),
     ];
     await writeReport(dir, report);
+  }
+  if (notify || process.env.GREMLIN_WEBHOOK_URL) {
+    try {
+      await (notify ?? (await import('./notify.mjs')).send)(report, dir);
+    } catch {
+      console.error('Morning report could not be delivered. Check the local report and webhook settings.');
+    }
   }
   if (errors) printFailures(report.rows, errors);
   console.log(join(dir, 'index.html'));
@@ -374,7 +381,7 @@ export async function main(input, services) {
   try {
     const planned = await planShift({ ...shift, log, read }, services);
     const errors = await runQueue(planned, services);
-    await finishShift(planned, errors, services.now);
+    await finishShift(planned, errors, services);
   } finally {
     unlinkSync(lock);
   }
