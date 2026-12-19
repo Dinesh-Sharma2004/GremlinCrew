@@ -1,7 +1,7 @@
 import { prBody } from '../src/pr-body.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { publisher, scoutMetrics, verifiedGate } from '../src/remote.mjs';
+import { publisher, recheck, scoutMetrics, verifiedGate } from '../src/remote.mjs';
 const check = {
   head_sha: 'head',
   app: { slug: 'sonarcloud' },
@@ -182,4 +182,52 @@ test('Draft description shows verified percentages and the exact reproduction pa
     'nothing merges automatically',
   ])
     assert.ok(body.includes(text), text);
+});
+
+function review(options = {}, transform = (_route, result) => result) {
+  const f = fake(options);
+  const github = async (...params) => transform(params[0], await f.github(...params));
+  return { calls: f.calls, checkPR: recheck(config, { github, api: f.api }) };
+}
+test('Sweep promotes verified drafts exactly once and recognizes a ready PR', async () => {
+  for (const draft of [true, false]) {
+    const { calls, checkPR } = review({}, (route, r) => (route === '/pulls/11' ? { ...r, draft } : r));
+    assert.deepEqual(await checkPR(11, 'tree'), { gate: 'OK', ready: true });
+    assert.equal(calls.filter((x) => x === '/graphql').length, Number(draft));
+  }
+});
+test('Sweep leaves closed, failed, stale, malformed and incomplete checks alone', async () => {
+  for (const [options, patch, gate] of [
+    [{}, { state: 'closed' }, 'closed'],
+    [{ ok: false }, null, 'ERROR'],
+    [{ stale: true }, null, 'pending'],
+    [{}, null, 'pending'],
+    [{}, { count: 2 }, 'pending'],
+  ]) {
+    const { calls, checkPR } = review(options, (route, result) => {
+      if (patch?.state && route === '/pulls/11') return { ...result, ...patch };
+      if (result.check_runs && !Object.keys(options).length)
+        return patch ? { ...result, total_count: patch.count } : {};
+      return result;
+    });
+    assert.deepEqual(await checkPR(11, 'tree'), { gate, ready: false });
+    assert.ok(!calls.includes('/graphql'));
+  }
+});
+test('Sweep fails closed on missing identities, moved base, tree mismatch, and a mid-check push', async () => {
+  for (const [patch, expected] of [
+    [{ head: null }, /Missing/],
+    [{ base: { sha: 'different' } }, /base changed/],
+  ]) {
+    const f = review({}, (route, result) => (route === '/pulls/11' ? { ...result, ...patch } : result));
+    await assert.rejects(f.checkPR(11, 'tree'), expected);
+    assert.ok(!f.calls.includes('/graphql'));
+  }
+  await assert.rejects(review().checkPR(11, 'unreviewed'), /tree differs/);
+  let reads = 0;
+  const f = review({}, (route, result) =>
+    route === '/pulls/11' && ++reads === 2 ? { ...result, head: { sha: 'new' } } : result,
+  );
+  await assert.rejects(f.checkPR(11, 'tree'), /changed during/);
+  assert.ok(!f.calls.includes('/graphql'));
 });

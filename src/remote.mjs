@@ -233,3 +233,22 @@ export function publisher(
     return pollGate(pr, sha);
   };
 }
+
+export function recheck({ repo, project, revision: expectedBase }, { github, api = sonar } = {}) {
+  const gh = connect(repo, github);
+  return async function check(number, tree) {
+    const pr = await gh('/pulls/' + number);
+    if (pr.state !== 'open') return { gate: 'closed', ready: false };
+    const sha = pr.head?.sha;
+    const revision = pr.base?.sha;
+    if (!sha || !revision) throw Error('Missing PR head or base revision');
+    if (expectedBase && expectedBase !== revision) throw Error('PR base changed since review');
+    const commit = await gh('/git/commits/' + sha);
+    if (!tree || commit.tree?.sha !== tree) throw Error('PR tree differs from local review');
+    const gate = (await readGate(gh, api, project, number, sha)) ?? 'pending';
+    if (gate !== 'OK') return { gate, ready: false };
+    const fresh = await unchangedPull(gh, number, sha, revision);
+    if (fresh.draft) await markReady(gh, pr);
+    return { gate, ready: true };
+  };
+}
