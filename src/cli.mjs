@@ -389,8 +389,6 @@ async function finishShift(shift, errors, { now, notify, remote }) {
       read().findLast((e) => e.kind === 'shift_finished'),
     ];
     await writeReport(dir, report);
-  }
-  if (notify || process.env.GREMLIN_WEBHOOK_URL) {
     try {
       await (notify ?? (await import('./notify.mjs')).send)(report, dir);
     } catch {
