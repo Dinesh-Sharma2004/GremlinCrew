@@ -93,8 +93,7 @@ function makeSettings(args, automatic, target, revision) {
 
 function validateMode(args, id) {
   if (!/^[a-z0-9][a-z0-9_-]{0,47}$/i.test(id)) throw Error('Use a short alphanumeric run ID');
-  if (args.deep && (args.demo || args.publish))
-    throw Error('Deep investigation requires a local target without publication');
+  if (args.deep && args.demo) throw Error('Deep investigation requires a real target');
   if (args.demo && (args.target || args.publish)) throw Error('Example and target modes are exclusive');
   if (!args.demo && !args.target) throw Error('Specify --target PATH or use npm run demo');
 }

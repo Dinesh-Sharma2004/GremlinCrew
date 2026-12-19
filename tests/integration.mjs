@@ -61,3 +61,44 @@ test('A probe must distinguish a survivor before the full suite and Stryker can 
   assert.equal(result.verdict.gains.length, 1);
   assert.equal(git(target, 'status', '--porcelain'), '');
 });
+
+test('Deep crew sends a failed PR gate back to Tirion before verified promotion', async () => {
+  const id = 'deep-gate-' + Date.now(),
+    dir = resolve('runs', id),
+    target = join(dir, 'fixture');
+  mkdirSync(dir, { recursive: true });
+  cpSync(resolve('example'), target, { recursive: true });
+  initFixture(target);
+  const issues = [{ line: 3, rule: 'test', message: 'exercise both sides' }];
+  const feedbacks = [];
+  let calls = 0;
+  const result = await processFile({
+    id,
+    target,
+    dir,
+    deep: true,
+    revision: git(target, 'rev-parse', 'HEAD'),
+    key: '112233445566',
+    item: { file: 'src/dispatch.js' },
+    author: async ({ feedback }) => {
+      feedbacks.push(feedback);
+      return [
+        { args: [17], expected: 'tomorrow' },
+        ...(feedback.length ? [{ args: [16], expected: 'today' }] : []),
+      ];
+    },
+    publish: async (row) => {
+      assert.equal(row.path, 'test/gremlin-dispatch-112233.test.js');
+      assert.equal(row.passes, 3);
+      assert.equal(row.clean, true);
+      assert.ok(row.verdict.gains.length);
+      return calls++
+        ? { gate: 'OK', ready: true, pr: 'https://github.com/team/demo/pull/1' }
+        : { gate: 'ERROR', ready: false, issues };
+    },
+  });
+  assert.deepEqual(feedbacks, [[], issues]);
+  assert.equal(calls, 2);
+  assert.equal(result.status, 'ready');
+  assert.equal(result.gate, 'OK');
+});

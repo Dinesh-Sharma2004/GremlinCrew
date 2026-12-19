@@ -216,9 +216,7 @@ test('config budgets use the existing run budget checks', (t) => {
 
 test('config preserves mode, ID, automatic shift and publication guards', (t) => {
   const cwd = workspace(t);
-  const deepGuard = /Deep investigation requires a local target without publication/;
-  rejected(configured(cwd, { target: 'missing', deep: true, publish: true }), deepGuard);
-  rejected(configured(cwd, { target: 'missing', deep: true, publish: false }, '--publish'), deepGuard);
+  const deepGuard = /Deep investigation requires a real target/;
   rejected(configured(cwd, { deep: true }, '--demo'), deepGuard);
   rejected(configured(cwd, { target: 'missing' }, '--demo'), /Example and target modes are exclusive/);
   rejected(configured(cwd, { id: '../escape', target: 'missing' }), /Use a short alphanumeric run ID/);
@@ -235,6 +233,5 @@ test('CLI without config retains strict flag parsing and validation', (t) => {
   const cwd = workspace(t);
   rejected(invoke(cwd, '--unknown'), /ERR_PARSE_ARGS_UNKNOWN_OPTION/);
   rejected(invoke(cwd, '--target', 'missing', '--limit', '0'), /Invalid run budget/);
-  rejected(invoke(cwd, '--deep', '--publish', '--target', 'missing'), /Deep investigation requires/);
   rejected(invoke(cwd), /Specify --target PATH/);
 });
