@@ -1,3 +1,4 @@
+import { characterizationNotice } from './pr-body.mjs';
 function cell(text) {
   return String(text ?? '—')
     .replaceAll('|', '\\|')
@@ -9,6 +10,7 @@ const pct = (x) => (x == null ? '—' : Number(x.toFixed(1)) + '%');
 export function brief(report) {
   const lines = [
     '# Gremlin Crew · Morning brief',
+    ...(report.characterize ? ['', characterizationNotice] : []),
     '',
     cell(report.project) +
       ' · ' +

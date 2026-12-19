@@ -63,12 +63,12 @@ function isolated(scratch, cwd, subject, entry, observe = false) {
   }
 }
 
-function candidate(entry, source) {
+function candidate(entry, characterize, source) {
   if (!entry || !Array.isArray(entry.args)) throw Error('Invalid test case');
   checkedJSON(entry.args);
   const input = { args: entry.args };
   if (entry.observeFirst === true || mutatesFirst.test(source)) input.observeFirst = true;
-
+  if (characterize) return input;
   if (Object.hasOwn(entry, 'throws')) {
     if (!entry.throws || typeof entry.throws !== 'object' || Array.isArray(entry.throws))
       throw Error('Invalid exception request');
@@ -103,10 +103,10 @@ function originalFailure(status) {
   return status === 0 ? null : 'original probe inconclusive';
 }
 
-function prepare(context, entry) {
+function prepare(context, entry, characterize) {
   const { scratch, work, original, source } = context;
-  const input = candidate(entry, source);
-  if (input.throws) {
+  const input = candidate(entry, characterize, source);
+  if (characterize || input.throws) {
     const result = isolated(scratch, work, original, input, true);
     if (result.status === 11 && input.throws) return 'original did not throw for that input';
     if (result.status !== 0) return originalFailure(result.status);
@@ -124,12 +124,12 @@ function contextFor({ dir, work, file, source }) {
   return { scratch, work, source, original: join(work, file) };
 }
 
-export function observeOriginal(options, cases) {
+export function observeOriginal(options, cases, { characterize = false } = {}) {
   if (!Array.isArray(cases) || !cases.length) throw Error('Invalid cases array length');
   const context = contextFor(options);
   const { scratch, work, original } = context;
   for (const entry of cases) {
-    const input = prepare(context, entry);
+    const input = prepare(context, entry, characterize);
     if (typeof input === 'string') throw Error(input);
     const failure = originalFailure(isolated(scratch, work, original, input).status);
     if (failure) throw Error(failure);
@@ -137,16 +137,16 @@ export function observeOriginal(options, cases) {
   return cases;
 }
 
-function probeInput(context, entry) {
+function probeInput(context, entry, characterize) {
   try {
-    return prepare(context, entry);
+    return prepare(context, entry, characterize);
   } catch (error) {
     if (error.code) throw error;
     return 'original probe inconclusive';
   }
 }
 
-export function createProbe({ dir, work, file, source }) {
+export function createProbe({ dir, work, file, source, characterize = false }) {
   const context = contextFor({ dir, work, file, source });
   const { scratch, original } = context;
   const status = runCase(work, original);
@@ -156,7 +156,7 @@ export function createProbe({ dir, work, file, source }) {
   cpSync(join(work, 'package.json'), join(scratch, 'package.json'));
   const changed = join(scratch, file);
   return (mutation, entry) => {
-    const input = probeInput(context, entry);
+    const input = probeInput(context, entry, characterize);
     if (typeof input === 'string') return input;
     const failure = originalFailure(isolated(scratch, work, original, input).status);
     if (failure) return failure;
@@ -168,11 +168,11 @@ export function createProbe({ dir, work, file, source }) {
 }
 
 async function attemptCase(options, mutation, feedback) {
-  const { author, probe, log, file, source, issues } = options;
+  const { author, probe, log, file, source, issues, characterize } = options;
   let cases;
   try {
     const request = { file, source, before: [mutation], issues, feedback, log, focused: true };
-
+    if (characterize) request.characterize = true;
     cases = await author(request);
   } catch (e) {
     if (!invalidProposal(e)) throw e;

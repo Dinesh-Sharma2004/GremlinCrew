@@ -264,3 +264,52 @@ test('Exception probes reject non-errors, accessors, ambiguous cases and malform
   cyclic.push(cyclic);
   assert.throws(() => compile(file, [{ args: cyclic, expected: 0 }]));
 });
+
+test('Characterization uses actual values, observable array mutations and exceptions, ignoring supplied answers', (t) => {
+  const f = fixture(t);
+  const probe = createProbe({ ...f, characterize: true });
+  const caseFromModel = { args: [0], expected: 'untrusted' };
+  assert.equal(probe(change, caseFromModel), 'distinguished');
+  assert.deepEqual(caseFromModel, { args: [0], expected: true });
+  const [original] = observeOriginal(f, [{ args: [5] }], { characterize: true });
+  assert.deepEqual(original, { args: [5], expected: false });
+  const fn = fixture(t, "export default function data(n){if(n<0)throw new RangeError('below');return {n};}");
+  const observed = observeOriginal(fn, [{ args: [-1] }, { args: [1] }], { characterize: true });
+  assert.deepEqual(observed, [
+    { args: [-1], throws: { name: 'RangeError', message: 'below' } },
+    { args: [1], expected: { n: 1 } },
+  ]);
+  const array = fixture(
+    t,
+    '/** @returns {void} mutates input array */\nexport default function update(a){a.reverse()}',
+  );
+  const [mutated] = observeOriginal(array, [{ args: [[1, 2]] }], { characterize: true });
+  assert.deepEqual(mutated, { args: [[1, 2]], observeFirst: true, expected: [2, 1] });
+  assert.equal(check(() => Promise.resolve(1), { args: [] }, true).status, 13);
+  assert.deepEqual(
+    check(() => [null, 0], { args: [] }, true),
+    { status: 0, expected: [null, 0] },
+  );
+});
+test('Deep characterization sends the inputs-only request through the survivor loop', async (t) => {
+  const result = await explore({
+    ...subject,
+    characterize: true,
+    deadline: 100,
+    now: () => 1,
+    once: (_, task) => task(),
+    log: () => {},
+    probe: createProbe({ ...fixture(t), characterize: true }),
+    author: async (request) => {
+      assert.equal(request.characterize, true);
+      return [{ args: [0] }];
+    },
+  });
+  assert.deepEqual(result.cases, [entry]);
+});
+test('Unsupported original observations are never converted to passing assertions', (t) => {
+  for (const value of ['NaN', 'undefined', 'new Date()', 'Promise.resolve(true)']) {
+    const f = fixture(t, 'export default function f(){return ' + value + '}');
+    assert.throws(() => observeOriginal(f, [{ args: [] }], { characterize: true }), /inconclusive/);
+  }
+});

@@ -69,13 +69,16 @@ function validateThrows(value) {
   }
 }
 
-function validateCase(item) {
+function validateCase(item, characterize) {
   if (!isObject(item)) throw invalidData('each case must be an object');
   if (!Object.hasOwn(item, 'args') || !Array.isArray(item.args)) {
     throw invalidData('each case requires an args array');
   }
   const size = Object.keys(item).length;
-
+  if (characterize) {
+    if (size !== 1) throw invalidData('input-only cases must contain only args');
+    return;
+  }
   const expected = Object.hasOwn(item, 'expected');
   const throws = Object.hasOwn(item, 'throws');
   if (size !== 2 || expected === throws) {
@@ -84,11 +87,11 @@ function validateCase(item) {
   if (throws) validateThrows(item.throws);
 }
 
-function validateCases(value) {
+function validateCases(value, characterize = false) {
   if (!Array.isArray(value) || value.length > 5) {
     throw new ValidationError('Expected at most five concrete input/output pairs in a JSON array');
   }
-  for (const item of value) validateCase(item);
+  for (const item of value) validateCase(item, characterize);
   return value;
 }
 
@@ -96,10 +99,20 @@ export function readCases(response) {
   return validateCases(parseResponse(response));
 }
 
-function decode(response, arity) {
+function decodeInputs(value, arity) {
+  if (value.every(isObject)) return validateCases(value, true);
+  if (value.some(isObject)) throw invalidData('do not mix case objects and positional inputs');
+  const args = value.length === 1 && Array.isArray(value[0]) && arity > 1 ? value[0] : value;
+  if (Number.isInteger(arity) && args.length !== arity) {
+    throw invalidData('input tuple must contain exactly ' + arity + ' arguments and no result');
+  }
+  return [{ args }];
+}
+
+function decode(response, arity, characterize) {
   const value = parseResponse(response);
   if (!Array.isArray(value)) throw invalidData('the top-level JSON value must be an array');
-
+  if (characterize) return decodeInputs(value, arity);
   if (value.every(isObject)) return validateCases(value);
   const tuple = value.length === 1 && Array.isArray(value[0]) ? value[0] : value;
   if (tuple.length < 2) throw invalidData('a tuple requires an argument and an expected result');
@@ -111,7 +124,7 @@ function decode(response, arity) {
 }
 
 export function decodeProposal(response, arity) {
-  return decode(response, arity);
+  return decode(response, arity, false);
 }
 
 function focusedDetail(file, source, change) {
@@ -127,11 +140,20 @@ function focusedDetail(file, source, change) {
     .slice(0, 900);
 }
 
-function schemaReminder() {
-  return 'Schema: JSON [arg1,...,expectedResult] or up to five cases [{"args":[...],"expected":value}] or [{"args":[...],"throws":{"name":"Error","message":"..."}}].';
+function schemaReminder(characterize) {
+  return characterize
+    ? 'Schema: JSON array of up to five {"args":[...]} objects, inputs only, no outputs or explanations.'
+    : 'Schema: JSON [arg1,...,expectedResult] or up to five cases [{"args":[...],"expected":value}] or [{"args":[...],"throws":{"name":"Error","message":"..."}}].';
 }
 
-function outputInstructions(params) {
+function outputInstructions(params, characterize) {
+  if (characterize) {
+    return [
+      'Pick inputs only. Do not predict results, exceptions or other observations.',
+      schemaReminder(true),
+      params ? 'Argument order: [' + params.join(', ') + ']' : '',
+    ];
+  }
   return [
     'Return ONLY one compact JSON array of literal values. Place each function argument in order, followed by the expected result as the last element. No objects in tuples, no explanations.',
     params?.length
@@ -142,7 +164,7 @@ function outputInstructions(params) {
 }
 
 function generalPrompt(options, changes, params, guidance) {
-  const { file, source, focused, feedback } = options;
+  const { file, source, focused, feedback, characterize } = options;
   const boundary = changes.some((c) => /[<>]=?/.test(c.original))
     ? 'Pick arguments at the exact equality boundary.'
     : 'Pick an input that distinguishes both versions.';
@@ -153,11 +175,11 @@ function generalPrompt(options, changes, params, guidance) {
     focused ? focusedDetail(file, source, changes[0]) : '',
     'Mutants: ' + JSON.stringify(changes),
     boundary,
-    mutates ? 'Expected result is the first array AFTER the function runs.' : '',
+    mutates && !characterize ? 'Expected result is the first array AFTER the function runs.' : '',
     mutates ? 'Use a short array, valid pivot and bounds.' : '',
     guidance,
     feedback?.length ? 'Feedback from prior checks: ' + JSON.stringify(feedback) : '',
-    ...outputInstructions(params),
+    ...outputInstructions(params, characterize),
   ]
     .filter(Boolean)
     .join('\n');
@@ -181,27 +203,33 @@ function cutoffHint(source, changes, params) {
 }
 
 function specializedPrompt(options, typed, cutoff) {
-  const { feedback } = options;
+  const { characterize, feedback } = options;
   const prior = feedback?.length ? JSON.stringify(feedback) : '';
   if (typed) {
     return [
       'Fill in one numeric test case for approximate equality. The old tests missed a change from inclusive to strict comparison.',
       'Pick two equal positive integers. The relative error is zero. Use zero tolerance. The original accepts equality.',
-      'Output ONLY four JSON values in a flat array: [integer, same integer, 0, boolean]. The final boolean must be the original result of (0 <= 0).',
+      characterize
+        ? 'Output ONLY inputs as [{"args":[integer, same integer, 0]}]. Do not predict a result.'
+        : 'Output ONLY four JSON values in a flat array: [integer, same integer, 0, boolean]. The final boolean must be the original result of (0 <= 0).',
       prior,
     ].join('\n');
   }
   if (!cutoff) return undefined;
   return [
-    'Write one test. The input is a number at the exact cutoff. The expected output is the result from the ORIGINAL expression below.',
+    characterize
+      ? 'Pick one numeric input at the exact cutoff.'
+      : 'Write one test. The input is a number at the exact cutoff. The expected output is the result from the ORIGINAL expression below.',
     ...cutoff,
-    'Output ONLY a flat two-element JSON array containing the input number followed by the expected literal result.',
+    characterize
+      ? 'Output ONLY inputs as [{"args":[number]}]. Do not predict a result.'
+      : 'Output ONLY a flat two-element JSON array containing the input number followed by the expected literal result.',
     prior,
   ].join('\n');
 }
 
 function buildPrompts(options, changes, params) {
-  const { file, source, feedback } = options;
+  const { file, source, feedback, characterize } = options;
   const tolerance = /relativeError\(.*\)\s*<=/.test(source);
   const guidance = tolerance
     ? 'Use the same positive number for both values and set tolerance to zero. The comparison is inclusive.'
@@ -219,7 +247,9 @@ function buildPrompts(options, changes, params) {
   const compact = [
     'One tiny JSON test tuple for ' + file + '. No explanation.',
     'Original and mutation: ' + JSON.stringify(changes[0]),
-    'Return [' + names + ', expectedOriginalResult]. Use small literal values only.',
+    characterize
+      ? 'Return inputs only as [{"args":[' + names + ']}]. Use small literal values only.'
+      : 'Return [' + names + ', expectedOriginalResult]. Use small literal values only.',
     guidance,
     feedback?.length ? JSON.stringify(feedback).slice(0, 220) : '',
   ]
@@ -228,23 +258,23 @@ function buildPrompts(options, changes, params) {
   return { prompt, compact };
 }
 
-async function requestCases(ask, prompts, arity, log) {
+async function requestCases(ask, prompts, arity, characterize, log) {
   const { prompt, compact } = prompts;
   const answer = await requestTuple(ask, prompt, compact, log);
   try {
-    return decode(answer, arity);
+    return decode(answer, arity, characterize);
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     const reason = error.message.slice(0, 300);
-    const correction = '\nValidation error: ' + reason + '\n' + schemaReminder();
+    const correction = '\nValidation error: ' + reason + '\n' + schemaReminder(characterize);
     const retry = await requestTuple(ask, prompt + correction, compact + correction, log);
-    return decode(retry, arity);
+    return decode(retry, arity, characterize);
   }
 }
 
 export async function design(options, ask = askTirion) {
-  const { source, before, issues = [], example, log } = options;
-  if (example) return [{ args: [17], expected: 'tomorrow' }];
+  const { source, before, issues = [], example, log, characterize = false } = options;
+  if (example) return characterize ? [{ args: [17] }] : [{ args: [17], expected: 'tomorrow' }];
   const changes = before
     .filter(survived)
     .slice(0, 6)
@@ -260,5 +290,5 @@ export async function design(options, ask = askTirion) {
     : '';
   const withFindings = (text) => ask(text + guidanceFromSonar);
   const prompts = buildPrompts(options, changes, params);
-  return requestCases(withFindings, prompts, params?.length, log);
+  return requestCases(withFindings, prompts, params?.length, characterize, log);
 }

@@ -169,6 +169,38 @@ test('exhausted budget retry does not trigger validation retry', async () => {
   assert.equal(prompts.length, 2);
 });
 
+test('characterization requests inputs only and preserves nested literal arguments', async () => {
+  const cases = [{ args: [[1, 2]] }, { args: [{ value: null }] }];
+  const { ask, prompts } = provider(JSON.stringify(cases));
+  assert.deepEqual(await design({ ...options, characterize: true }, ask), cases);
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /inputs only/i);
+  assert.ok(!prompts[0].includes('expectedResult'));
+  assert.throws(() => readCases(JSON.stringify(cases)), /expected or throws/);
+});
+
+test('characterization rejects supplied observations and corrects with an input-only schema', async () => {
+  for (const observation of [{ expected: 2 }, { throws: { name: 'Error', message: '' } }]) {
+    const { ask, prompts } = provider(JSON.stringify([{ args: [1], ...observation }]), '[{"args":[2]}]');
+    assert.deepEqual(await design({ ...options, characterize: true }, ask), [{ args: [2] }]);
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[1], /Validation error: .*only args/);
+    assert.match(prompts[1], /^Schema: .*inputs only/m);
+  }
+});
+
+test('characterization accepts positional inputs without turning the last input into a result', async () => {
+  const request = {
+    ...options,
+    source: 'function add(a, b) { return a + b; }',
+    characterize: true,
+  };
+  const { ask } = provider('[3,4]');
+  assert.deepEqual(await design(request, ask), [{ args: [3, 4] }]);
+  const arrayInput = provider('[[3,4]]');
+  assert.deepEqual(await design({ ...options, characterize: true }, arrayInput.ask), [{ args: [[3, 4]] }]);
+});
+
 test('focused mutation and numeric tolerance hints remain available', async () => {
   const source = [
     '/** @returns {void} mutates input array */',
@@ -181,4 +213,11 @@ test('focused mutation and numeric tolerance hints remain available', async () =
   assert.match(prompts[0], /same positive number/);
   assert.match(prompts[0], /tolerance to zero/);
   assert.match(prompts[0], /Target: sample.mjs/);
+});
+
+test('example mode needs no provider and respects characterization', async () => {
+  const { ask, prompts } = provider();
+  assert.deepEqual(await design({ example: true }, ask), [{ args: [17], expected: 'tomorrow' }]);
+  assert.deepEqual(await design({ example: true, characterize: true }, ask), [{ args: [17] }]);
+  assert.equal(prompts.length, 0);
 });

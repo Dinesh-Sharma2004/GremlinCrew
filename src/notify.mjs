@@ -1,3 +1,4 @@
+import { characterizationNotice } from './pr-body.mjs';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -87,7 +88,9 @@ export function brief(report) {
   });
 
   const header = `${id} — ${rows.length} of ${queued} files — ${hours}h`;
-  const title = [header, counts.join(' · ')].join('\n');
+  const title = [header, counts.join(' · '), ...(report.characterize ? [characterizationNotice] : [])].join(
+    '\n',
+  );
   const footer = `Full report: runs/${id}/index.html`;
 
   const parts = sections(rows);

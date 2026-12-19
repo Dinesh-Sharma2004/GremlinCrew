@@ -17,6 +17,7 @@ const configTypes = {
   file: 'string',
   limit: 'number',
   deep: 'boolean',
+  characterize: 'boolean',
   publish: 'boolean',
   hours: 'number',
 };
@@ -47,6 +48,7 @@ export function readArgs(argv = process.argv.slice(2)) {
       file: { type: 'string' },
       limit: { type: 'string' },
       deep: { type: 'boolean' },
+      characterize: { type: 'boolean' },
       demo: { type: 'boolean' },
       publish: { type: 'boolean' },
       hours: { type: 'string' },
@@ -80,6 +82,7 @@ function automaticRevision(target) {
 function makeSettings(args, automatic, target, revision) {
   return {
     ...(args.deep ? { deep: true } : {}),
+    ...(args.characterize ? { characterize: true } : {}),
     ...(automatic ? { policy: args.pilot ? 'pilot-v1' : 'night-v1' } : {}),
     target,
     revision,
@@ -216,6 +219,7 @@ function createReport(id, settings, saved) {
     mode: example ? 'example' : 'tirion',
     queued: saved.queue.length,
     deep: Boolean(deep),
+    characterize: Boolean(settings.characterize),
     rows: [],
   };
 }
@@ -283,6 +287,8 @@ async function runItem(shift, item, paths, { processItem, now, sleep }) {
           publish,
           deep: Boolean(deep),
           deadline,
+          now,
+          characterize: Boolean(settings.characterize),
           afterStep: (step, path) => afterStep(example, step, path),
         }),
       { key, deadline, log, isTransient, now, sleep },
@@ -317,6 +323,12 @@ async function writeReport(dir, report) {
 async function runQueue(shift, services) {
   const { now } = services;
   const { dir, settings, saved, report, deadline, read } = shift;
+  const finished = read().findLast((e) => e.kind === 'shift_finished');
+  if (finished) {
+    const prior = load(join(dir, 'report.json'));
+    if (prior) report.rows = prior.rows.map((row) => load(join(dir, row.key, 'receipt.json'), row));
+    return finished.errors ?? 0;
+  }
   let errors = 0;
   for (const item of saved.queue) {
     const paths = receiptPaths(dir, item, settings.revision);
@@ -384,10 +396,7 @@ async function finishShift(shift, errors, { now, notify, remote }) {
       reason: now() >= deadline ? 'budget' : 'queue_exhausted',
     });
   if (report.rows.length) {
-    report.events = [
-      ...reportEvents(dir, report.rows, read).filter((e) => e.kind !== 'shift_finished'),
-      read().findLast((e) => e.kind === 'shift_finished'),
-    ];
+    report.events = reportEvents(dir, report.rows, read);
     await writeReport(dir, report);
     try {
       await (notify ?? (await import('./notify.mjs')).send)(report, dir);

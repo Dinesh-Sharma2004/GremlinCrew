@@ -107,3 +107,11 @@ test('Transport failures leave the report eligible for retry and never expose we
   );
   assert.equal(existsSync(join(dir, 'report.sent')), false);
 });
+
+test('A characterization morning brief carries the review warning', () => {
+  assert.ok(
+    brief({ ...report, characterize: true }).includes(
+      "characterization: expected values are the original's current outputs, review for correctness",
+    ),
+  );
+});

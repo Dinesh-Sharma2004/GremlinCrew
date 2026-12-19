@@ -102,3 +102,31 @@ test('Deep crew sends a failed PR gate back to Tirion before verified promotion'
   assert.equal(result.status, 'ready');
   assert.equal(result.gate, 'OK');
 });
+
+test('Omega characterizes a real dispatch boundary and Stryker verifies the observed assertion', async () => {
+  const id = 'characterized-' + Date.now(),
+    dir = resolve('runs', id),
+    target = join(dir, 'fixture');
+  mkdirSync(dir, { recursive: true });
+  cpSync(resolve('example'), target, { recursive: true });
+  initFixture(target);
+  const row = await processFile({
+    id,
+    dir,
+    target,
+    revision: git(target, 'rev-parse', 'HEAD'),
+    characterize: true,
+    key: 'ca5e12345678',
+    item: { file: 'src/dispatch.js' },
+    author: async ({ characterize }) => {
+      assert.equal(characterize, true);
+      return [{ args: [17] }];
+    },
+  });
+  assert.equal(row.characterize, true);
+  assert.ok(row.code.includes('"tomorrow"'));
+  assert.equal(row.status, 'held');
+  assert.equal(row.passes, 3);
+  assert.equal(row.verdict.gains.length, 1);
+  assert.equal(git(target, 'status', '--porcelain'), '');
+});

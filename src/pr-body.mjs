@@ -1,7 +1,10 @@
+export const characterizationNotice =
+  "characterization: expected values are the original's current outputs, review for correctness";
 export function prBody(row) {
   const { oldScore, newScore, gains } = row.verdict;
   return [
     '## Gremlin Crew',
+    ...(row.characterize ? ['', characterizationNotice] : []),
     '',
     `Added regression tests in \`${row.path}\` for \`${row.file}\`. There are no source file changes.`,
     '',

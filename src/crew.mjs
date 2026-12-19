@@ -36,6 +36,8 @@ export function createCrew({
   example,
   publish,
   deep = false,
+  characterize = false,
+  now = Date.now,
   deadline = Infinity,
   author = design,
   afterStep,
@@ -53,6 +55,7 @@ export function createCrew({
     revision,
     path,
     branch,
+    characterize,
     passes: 0,
     clean: false,
     gate: 'unconfigured',
@@ -82,7 +85,7 @@ export function createCrew({
   const inconclusive = (before) => before.some((m) => !survived(m) && m.status !== 'Killed');
   async function investigate(before) {
     const source = readFileSync(join(work, file), 'utf8');
-    const probe = createProbe({ dir, work, file, source });
+    const probe = createProbe({ dir, work, file, source, characterize });
     const result = await explore({
       author,
       source,
@@ -92,6 +95,8 @@ export function createCrew({
       log,
       deadline,
       probe,
+      now,
+      characterize,
       issues: item.issues,
     });
     log('investigation', { probed: result.probes.length, cases: result.cases.length });
@@ -116,6 +121,7 @@ export function createCrew({
           feedback,
           issues: item.issues,
           example,
+          characterize,
           log,
         });
       } catch (e) {
@@ -124,9 +130,11 @@ export function createCrew({
       }
       if (!cases.length)
         return { error: 'No concrete counterexample proposed. Check for equivalent behavior' };
-      if (cases.some((entry) => entry.throws)) {
+      if (characterize || cases.some((entry) => entry.throws)) {
         try {
-          observeOriginal({ dir, work, file, source: readFileSync(join(work, file), 'utf8') }, cases);
+          observeOriginal({ dir, work, file, source: readFileSync(join(work, file), 'utf8') }, cases, {
+            characterize,
+          });
         } catch (error) {
           if (error.code) throw error;
           return { error: 'Original check failed. ' + error.message };
@@ -178,8 +186,7 @@ export function createCrew({
     if (inconclusive(before)) return stop(row, 'rejected', 'Baseline contains inconclusive mutations');
     if (!before.length) return stop(row, 'clean', 'Stryker found no mutations');
     if (!before.some(survived)) return stop(row, 'clean', 'Existing tests caught all mutations');
-    if (deep && Date.now() >= deadline)
-      return stop(row, 'rejected', 'Time budget reached before verification');
+    if (deep && now() >= deadline) return stop(row, 'rejected', 'Time budget reached before verification');
     let feedback = [];
     for (let attempt = 0; attempt < 3; attempt++) {
       const proposal = attempt === 0 ? initial : await request(attempt, feedback);

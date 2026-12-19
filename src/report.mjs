@@ -1,3 +1,4 @@
+import { characterizationNotice } from './pr-body.mjs';
 import { brief } from './reporter.mjs';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,6 +11,11 @@ export function render(dir, report) {
   writeFileSync(resolve(dir, 'brief.md'), markdown);
   const data = JSON.stringify({ ...report, markdown }).replaceAll('<', '\\u003c');
   const html = ui('index.html')
+    .replace('</header>', () =>
+      report.characterize
+        ? '</header><p class="wrap" role="note">' + characterizationNotice + '</p>'
+        : '</header>',
+    )
     .replace('<!--STYLES-->', () => '<style>' + ui('brief.css') + '</style>')
     .replace('<!--APP-->', () => '<script>' + ui('app.js') + '</script>')
     .replace('<!--DATA-->', () => '<script id="evidence" type="application/json">' + data + '</script>');

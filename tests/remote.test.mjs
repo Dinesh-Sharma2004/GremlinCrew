@@ -231,3 +231,10 @@ test('Sweep fails closed on missing identities, moved base, tree mismatch, and a
   await assert.rejects(f.checkPR(11, 'tree'), /changed during/);
   assert.ok(!f.calls.includes('/graphql'));
 });
+
+test('The draft discloses recorded behavior only for characterization tests', () => {
+  const message =
+    "characterization: expected values are the original's current outputs, review for correctness";
+  assert.ok(!prBody(row).includes(message));
+  assert.ok(prBody({ ...row, characterize: true }).includes(message));
+});

@@ -349,3 +349,43 @@ test('Final sweep promotes only confirmed trees and isolates recheck errors', as
     ['gate_recheck', 'gate_recheck_error', 'gate_recheck'],
   );
 });
+
+test('Characterization is opt-in, saved in the plan and cannot be switched on resume', async (t) => {
+  const cwd = workspace(t),
+    { target } = fixture(cwd),
+    id = 'character-' + Date.now(),
+    dir = join(process.cwd(), 'runs', id);
+  const env = process.env.SONAR_PROJECT_KEY;
+  delete process.env.SONAR_PROJECT_KEY;
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true });
+    if (env !== undefined) process.env.SONAR_PROJECT_KEY = env;
+  });
+  const path = join(cwd, 'options.json');
+  writeFileSync(path, JSON.stringify({ id, target, limit: 1, characterize: true, publish: true }));
+  const args = readArgs(['--config', path, '--no-publish']);
+  assert.equal(args.characterize, true);
+  assert.equal(args.publish, false);
+  assert.equal(readArgs(['--config', path, '--no-characterize']).characterize, false);
+  assert.equal(readArgs(['--characterize']).characterize, true);
+  let calls = 0;
+  const services = {
+    now: () => 100,
+    processItem: async ({ dir: folder, item, key, characterize }) => {
+      assert.equal(characterize, true);
+      calls++;
+      mkdirSync(folder, { recursive: true });
+      return { ...item, key, characterize, status: 'clean', passes: 0, before: [] };
+    },
+    notify: async () => {},
+  };
+  await main(args, services);
+  await main(args, services);
+  assert.equal(calls, 1);
+  assert.equal(readPlan(process.cwd(), id).settings.characterize, true);
+  await assert.rejects(main({ ...args, characterize: false }, services), /settings changed/);
+  const notice =
+    "characterization: expected values are the original's current outputs, review for correctness";
+  for (const name of ['brief.md', 'index.html'])
+    assert.ok(readFileSync(join(dir, name), 'utf8').includes(notice));
+});
