@@ -7,7 +7,7 @@ import { design } from './designer.mjs';
 import { compile } from './author.mjs';
 import { describe, survived } from './gremlin.mjs';
 import { judge, guard } from './judge.mjs';
-import { createProbe, explore } from './probes.mjs';
+import { createProbe, explore, observeOriginal } from './probes.mjs';
 import { eligible } from './night.mjs';
 import { invalidProposal } from './retry.mjs';
 
@@ -124,6 +124,14 @@ export function createCrew({
       }
       if (!cases.length)
         return { error: 'No concrete counterexample proposed. Check for equivalent behavior' };
+      if (cases.some((entry) => entry.throws)) {
+        try {
+          observeOriginal({ dir, work, file, source: readFileSync(join(work, file), 'utf8') }, cases);
+        } catch (error) {
+          if (error.code) throw error;
+          return { error: 'Original check failed. ' + error.message };
+        }
+      }
       const code = compile(file, cases);
       log('test_design', { attempt, mode: example ? 'example' : 'tirion', cases: cases.length });
       return { code, cases };

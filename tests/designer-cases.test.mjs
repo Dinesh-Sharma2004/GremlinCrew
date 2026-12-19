@@ -32,6 +32,17 @@ test('preserves flat, wrapped, fenced and structured proposals', () => {
   assert.deepEqual(readCases('[]'), []);
 });
 
+test('accepts exact exception observations alongside expected values', () => {
+  const cases = [
+    { args: [0], expected: false },
+    { args: [-1], throws: { name: 'RangeError', message: 'negative' } },
+    { args: [], throws: { name: 'Error', message: '' } },
+  ];
+  const json = JSON.stringify(cases);
+  assert.deepEqual(readCases(json), cases);
+  assert.deepEqual(decodeProposal(json, 1), cases);
+});
+
 test('rejects malformed observations, conflicting fields and extra properties', () => {
   const invalid = [
     { args: [] },
@@ -80,7 +91,20 @@ test('retries invalid JSON once with a bounded trusted reason and one-line schem
   const reason = prompts[1].match(/^Validation error: (.+)$/m)?.[1];
   assert.match(reason, /JSON syntax/);
   assert.ok(reason.length <= 300);
-  assert.match(prompts[1], /^Schema: .*args.*expected.*$/m);
+  assert.match(prompts[1], /^Schema: .*args.*expected.*throws.*$/m);
+});
+
+test('validation retry identifies the failing field without reflecting provider data', async () => {
+  const { ask, prompts } = provider(
+    '[{"args":[1],"throws":{"name":"PRIVATE","message":123}}]',
+    '[{"args":[1],"throws":{"name":"TypeError","message":"bad input"}}]',
+  );
+  assert.deepEqual(await design(options, ask), [
+    { args: [1], throws: { name: 'TypeError', message: 'bad input' } },
+  ]);
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /Validation error: .*throws.*string message/);
+  assert.ok(!prompts[1].includes('PRIVATE'));
 });
 
 test('a second validation failure propagates without a third attempt', async () => {

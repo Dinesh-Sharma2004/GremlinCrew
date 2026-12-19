@@ -1,12 +1,15 @@
-import { cpSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { invoke } from './process.mjs';
 import { survived } from './gremlin.mjs';
 import { invalidProposal } from './retry.mjs';
 import { save } from './journal.mjs';
+import { checkedJSON, validException } from './author.mjs';
 
 const runner = fileURLToPath(new URL('./check-case.mjs', import.meta.url));
+const mutatesFirst = /@returns?\s+\{void\}\s+mutates input array/i;
 
 // Use the exact Stryker coordinates and replacement, never the clipped UI text.
 export function substitute(source, mutation) {
@@ -24,48 +27,153 @@ export function substitute(source, mutation) {
   return source.slice(0, start) + replacement + source.slice(end);
 }
 
-function runCase(dir, subject, input) {
+function runCase(dir, subject, paths = []) {
   try {
-    return invoke(
-      dir,
-      process.execPath,
-      ['--max-old-space-size=96', runner, subject, ...(input ? [input] : [])],
-      { timeout: 4000, allowFailure: true },
-    ).status;
+    return invoke(dir, process.execPath, ['--max-old-space-size=96', runner, resolve(subject), ...paths], {
+      timeout: 4000,
+      allowFailure: true,
+    }).status;
   } catch (err) {
-    if (err.code === 'ETIMEDOUT') return null;
+    if (err.code === 'ETIMEDOUT' || err.code === 'ENOBUFS') return null;
     throw err;
   }
 }
 
-export function createProbe({ dir, work, file, source }) {
+function readOutcome(output, status) {
+  if (![0, 10, 11, 12, 13].includes(status)) return { status: null };
+  try {
+    const result = JSON.parse(readFileSync(output, 'utf8'));
+    return result?.status === status ? result : { status: null };
+  } catch (error) {
+    if (error.code === 'ENOENT' || error instanceof SyntaxError) return { status: null };
+    throw error;
+  }
+}
+
+function isolated(scratch, cwd, subject, entry, observe = false) {
+  const id = randomUUID();
+  const input = resolve(scratch, `case-${id}.json`);
+  const output = resolve(scratch, `observation-${id}.json`);
+  try {
+    save(input, { entry, observe });
+    return readOutcome(output, runCase(cwd, subject, [input, output]));
+  } finally {
+    rmSync(input, { force: true });
+    rmSync(output, { force: true });
+  }
+}
+
+function candidate(entry, source) {
+  if (!entry || !Array.isArray(entry.args)) throw Error('Invalid test case');
+  checkedJSON(entry.args);
+  const input = { args: entry.args };
+  if (entry.observeFirst === true || mutatesFirst.test(source)) input.observeFirst = true;
+
+  if (Object.hasOwn(entry, 'throws')) {
+    if (!entry.throws || typeof entry.throws !== 'object' || Array.isArray(entry.throws))
+      throw Error('Invalid exception request');
+    input.throws = true;
+  } else {
+    if (!Object.hasOwn(entry, 'expected')) throw Error('Invalid test case');
+    checkedJSON(entry.expected);
+    input.expected = entry.expected;
+  }
+  return input;
+}
+
+function applyObservation(entry, input, result) {
+  if (result.status !== 0) throw Error('Original observation inconclusive');
+  if (validException(result.throws)) {
+    const { name, message } = result.throws;
+    entry.throws = { name, message };
+    delete entry.expected;
+  } else {
+    if (input.throws || !Object.hasOwn(result, 'expected')) throw Error('Invalid original observation');
+    checkedJSON(result.expected);
+    entry.expected = result.expected;
+    delete entry.throws;
+  }
+  if (input.observeFirst) entry.observeFirst = true;
+}
+
+function originalFailure(status) {
+  if (status === 10) return 'unsupported export';
+  if (status === 11) return 'expected result differs on original';
+  if (status === 12) return 'original threw for that input';
+  return status === 0 ? null : 'original probe inconclusive';
+}
+
+function prepare(context, entry) {
+  const { scratch, work, original, source } = context;
+  const input = candidate(entry, source);
+  if (input.throws) {
+    const result = isolated(scratch, work, original, input, true);
+    if (result.status === 11 && input.throws) return 'original did not throw for that input';
+    if (result.status !== 0) return originalFailure(result.status);
+    applyObservation(entry, input, result);
+    if (entry.throws) input.throws = entry.throws;
+    else input.expected = entry.expected;
+  }
+  if (input.observeFirst) entry.observeFirst = true;
+  return input;
+}
+
+function contextFor({ dir, work, file, source }) {
   const scratch = join(dir, 'probe');
-  const status = runCase(work, join(work, file));
+  mkdirSync(scratch, { recursive: true });
+  return { scratch, work, source, original: join(work, file) };
+}
+
+export function observeOriginal(options, cases) {
+  if (!Array.isArray(cases) || !cases.length) throw Error('Invalid cases array length');
+  const context = contextFor(options);
+  const { scratch, work, original } = context;
+  for (const entry of cases) {
+    const input = prepare(context, entry);
+    if (typeof input === 'string') throw Error(input);
+    const failure = originalFailure(isolated(scratch, work, original, input).status);
+    if (failure) throw Error(failure);
+  }
+  return cases;
+}
+
+function probeInput(context, entry) {
+  try {
+    return prepare(context, entry);
+  } catch (error) {
+    if (error.code) throw error;
+    return 'original probe inconclusive';
+  }
+}
+
+export function createProbe({ dir, work, file, source }) {
+  const context = contextFor({ dir, work, file, source });
+  const { scratch, original } = context;
+  const status = runCase(work, original);
   if (status === 10) return null;
   if (status !== 0) throw Error('Cannot load the original module for isolated checks');
   cpSync(join(work, 'src'), join(scratch, 'src'), { recursive: true });
   cpSync(join(work, 'package.json'), join(scratch, 'package.json'));
-  const input = join(scratch, 'case.json');
-  const original = join(work, file),
-    changed = join(scratch, file);
+  const changed = join(scratch, file);
   return (mutation, entry) => {
-    save(input, entry);
-    const first = runCase(work, original, input);
-    if (first === 10) return 'unsupported export';
-    if (first === 11) return 'expected result differs on original';
-    if (first === 12) return 'original threw for that input';
-    if (first !== 0) return 'original probe inconclusive';
+    const input = probeInput(context, entry);
+    if (typeof input === 'string') return input;
+    const failure = originalFailure(isolated(scratch, work, original, input).status);
+    if (failure) return failure;
     writeFileSync(changed, substitute(source, mutation));
-    const second = runCase(scratch, changed, input);
+    const second = isolated(scratch, scratch, changed, input).status;
     if (second === 11 || second === 12) return 'distinguished';
     return second === 0 ? 'same result on both versions' : 'mutant probe inconclusive';
   };
 }
 
-async function attemptCase({ author, probe, log, file, source, issues }, mutation, feedback) {
+async function attemptCase(options, mutation, feedback) {
+  const { author, probe, log, file, source, issues } = options;
   let cases;
   try {
-    cases = await author({ file, source, before: [mutation], issues, feedback, log, focused: true });
+    const request = { file, source, before: [mutation], issues, feedback, log, focused: true };
+
+    cases = await author(request);
   } catch (e) {
     if (!invalidProposal(e)) throw e;
     return { outcome: e.message, invalid: true };
@@ -73,7 +181,7 @@ async function attemptCase({ author, probe, log, file, source, issues }, mutatio
   if (!cases.length) return { outcome: 'empty test proposal' };
   let outcome;
   for (const entry of cases) {
-    if (/@returns?\s+\{void\}\s+mutates input array/i.test(source)) entry.observeFirst = true;
+    if (mutatesFirst.test(source)) entry.observeFirst = true;
     outcome = probe(mutation, entry);
     if (outcome === 'distinguished') return { outcome, entry };
   }
@@ -81,10 +189,10 @@ async function attemptCase({ author, probe, log, file, source, issues }, mutatio
 }
 
 async function investigate(options, mutation, index) {
-  const { once, log, deadline } = options;
+  const { once, log, deadline, now = Date.now } = options;
   let feedback = [];
   const trials = [];
-  for (let n = 0; n < 2 && Date.now() < deadline; n++) {
+  for (let n = 0; n < 2 && now() < deadline; n++) {
     const result = await once('probe-' + index + '-' + n, () => attemptCase(options, mutation, feedback));
     const { outcome, entry } = result;
     trials.push(outcome);
@@ -101,20 +209,19 @@ async function investigate(options, mutation, index) {
 }
 
 export async function explore(options) {
-  const { before, deadline } = options;
+  const { before, deadline, now = Date.now } = options;
   if (!options.probe)
     return { cases: [], probes: [], error: 'Default export is not a callable test subject' };
   const survivors = before.filter(survived);
   const probes = [];
   const unique = new Map();
   for (const [index, mutation] of survivors.entries()) {
-    if (Date.now() >= deadline) break;
+    if (now() >= deadline) break;
     const result = await investigate(options, mutation, index);
     probes.push(result);
     if (result.entry) unique.set(JSON.stringify(result.entry), result.entry);
     if (result.trials.includes('unsupported export')) break;
   }
-  // Retain every observation, but keep each proposed test patch small.
   const cases = [...unique.values()].slice(0, 5);
   const error = cases.length ? null : 'No proposed case distinguished a survivor in the isolated checks';
   return { cases, probes, error };

@@ -1,3 +1,4 @@
+import { check } from '../src/check-case.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { design } from '../src/designer.mjs';
 import { invalidProposal } from '../src/retry.mjs';
 import { describe } from '../src/gremlin.mjs';
 import { memo } from '../src/crew.mjs';
-import { createProbe, explore, substitute } from '../src/probes.mjs';
+import { createProbe, explore, substitute, observeOriginal } from '../src/probes.mjs';
 import { compile } from '../src/author.mjs';
 
 const file = 'src/compare.js';
@@ -154,8 +155,7 @@ test('Repeated budget exhaustion stays a rejection and provider failures still t
 });
 
 test('Array mutation checks use a fixed assertion on the first argument', async (t) => {
-  const content =
-    '/** @returns {void} mutates input array */\nexport default function f(a) { a.reverse(); }';
+  const content = '/** @returns {void} mutates input array */\nexport default function f(a) { a.reverse(); }';
   const pos = content.split('\n')[1].indexOf('a.reverse()') + 1;
   const mutation = {
     ...change,
@@ -175,4 +175,92 @@ test('Array mutation checks use a fixed assertion on the first argument', async 
   });
   assert.equal(cases[0].observeFirst, true);
   assert.match(compile(file, cases), /assert.deepStrictEqual\(args\[0\], \[2,1\]\)/);
+});
+
+function replacement(content, from, to) {
+  const col = content.indexOf(from) + 1;
+  assert.ok(col > 0);
+  return {
+    ...change,
+    original: from,
+    replacement: to,
+    line: 1,
+    key: JSON.stringify([1, col, 1, col + from.length, 'BlockStatement', to]),
+  };
+}
+
+test('Throw probes use the original exception even when the model supplies a false name and message', (t) => {
+  const statement = "throw new RangeError('below minimum')";
+  const content = 'export default function min(n){if(n<0) ' + statement + '; return n}';
+  const f = fixture(t, content),
+    probe = createProbe(f);
+  const entry = { args: [-1], throws: { name: 'Fake', message: 'model-text' } };
+  const removed = replacement(content, 'n<0', 'n<-1');
+  assert.equal(probe(removed, entry), 'distinguished');
+  assert.deepEqual(entry.throws, { name: 'RangeError', message: 'below minimum' });
+  assert.equal(probe(replacement(content, 'n<0', 'n<=0'), entry), 'same result on both versions');
+  for (const next of ["throw new TypeError('below minimum')", "throw new RangeError('other')"]) {
+    assert.equal(probe(replacement(content, statement, next), entry), 'distinguished');
+  }
+  const code = compile(file, [entry]);
+  assert.ok(code.includes('assert.throws(() => subject(...[-1])'));
+  assert.ok(code.includes('"name":"RangeError","message":"below minimum"'));
+  assert.ok(!code.includes('model-text'));
+  const falsePositive = { args: [1], throws: entry.throws };
+  assert.match(probe(removed, falsePositive), /did not throw/);
+  assert.match(probe(removed, { args: [-1], expected: true }), /original threw/);
+  const direct = observeOriginal(f, [{ args: [-10], throws: { name: 'Error', message: 'wrong' } }]);
+  assert.deepEqual(direct[0].throws, entry.throws);
+  assert.throws(() => observeOriginal(f, [falsePositive]), /did not throw/);
+});
+
+test('Exception probes reject non-errors, accessors, ambiguous cases and malformed data', () => {
+  const exception = { name: 'Error', message: 'real' };
+  const input = { args: [], throws: exception };
+  const subject = () => {
+    throw Error('real');
+  };
+  assert.deepEqual(check(subject, input, true), { status: 0, throws: exception });
+  assert.equal(check(subject, input, false).status, 0);
+  assert.equal(check(() => 1, input, false).status, 11);
+  assert.equal(check(subject, { args: [], expected: null }, false).status, 12);
+  for (const err of [
+    'malformed',
+    Object.create(null),
+    {
+      get name() {
+        assert.fail('getter called');
+      },
+      message: 'bad',
+    },
+  ]) {
+    assert.equal(
+      check(
+        () => {
+          throw err;
+        },
+        input,
+        true,
+      ).status,
+      13,
+    );
+  }
+  for (const entry of [
+    { ...input, expected: 2 },
+    { ...input, throws: { name: 'x', message: 33 } },
+    { args: [NaN], expected: 0 },
+    { args: [], expected: 2n },
+    {
+      args: [],
+      expected: {
+        get secret() {
+          return 7;
+        },
+      },
+    },
+  ])
+    assert.throws(() => compile(file, [entry]));
+  const cyclic = [];
+  cyclic.push(cyclic);
+  assert.throws(() => compile(file, [{ args: cyclic, expected: 0 }]));
 });

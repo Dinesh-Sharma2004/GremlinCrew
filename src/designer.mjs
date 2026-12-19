@@ -56,6 +56,19 @@ function parseResponse(response) {
   return validateJson(value);
 }
 
+function validateThrows(value) {
+  if (
+    !isObject(value) ||
+    Object.keys(value).length !== 2 ||
+    !Object.hasOwn(value, 'name') ||
+    !Object.hasOwn(value, 'message') ||
+    typeof value.name !== 'string' ||
+    typeof value.message !== 'string'
+  ) {
+    throw invalidData('throws must contain exactly a string name and a string message');
+  }
+}
+
 function validateCase(item) {
   if (!isObject(item)) throw invalidData('each case must be an object');
   if (!Object.hasOwn(item, 'args') || !Array.isArray(item.args)) {
@@ -63,8 +76,12 @@ function validateCase(item) {
   }
   const size = Object.keys(item).length;
 
-  if (size !== 2 || !Object.hasOwn(item, 'expected'))
-    throw invalidData('each case requires exactly args and expected');
+  const expected = Object.hasOwn(item, 'expected');
+  const throws = Object.hasOwn(item, 'throws');
+  if (size !== 2 || expected === throws) {
+    throw invalidData('each case requires exactly args and either expected or throws');
+  }
+  if (throws) validateThrows(item.throws);
 }
 
 function validateCases(value) {
@@ -111,7 +128,7 @@ function focusedDetail(file, source, change) {
 }
 
 function schemaReminder() {
-  return 'Schema: JSON [arg1,...,expectedResult] or up to five cases [{"args":[...],"expected":value}].';
+  return 'Schema: JSON [arg1,...,expectedResult] or up to five cases [{"args":[...],"expected":value}] or [{"args":[...],"throws":{"name":"Error","message":"..."}}].';
 }
 
 function outputInstructions(params) {
@@ -120,6 +137,7 @@ function outputInstructions(params) {
     params?.length
       ? 'Required ' + (params.length + 1) + ' positions: [' + params.join(', ') + ', expectedResult]'
       : 'Use positional arguments followed by expected result.',
+    'For an exception instead return [{"args":[...],"throws":{"name":"Error","message":"..."}}].',
   ];
 }
 

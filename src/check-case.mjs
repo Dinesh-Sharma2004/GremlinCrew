@@ -1,19 +1,72 @@
-// Run in a short-lived child process. Only trusted target code is imported.
-import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { isDeepStrictEqual, types } from 'node:util';
+import { checkedJSON, validException } from './author.mjs';
 
-const [modulePath, casePath] = process.argv.slice(2);
-const { default: subject } = await import(pathToFileURL(modulePath).href);
-if (typeof subject !== 'function' || /^class\s/.test(Function.prototype.toString.call(subject))) {
-  process.exitCode = 10;
-} else if (casePath) {
-  const { args, expected, observeFirst } = JSON.parse(readFileSync(casePath, 'utf8'));
-  try {
-    const result = subject(...args);
-    const actual = observeFirst ? args[0] : result;
-    process.exitCode = isDeepStrictEqual(actual, expected) ? 0 : 11;
-  } catch {
-    process.exitCode = 12;
+const [modulePath, casePath, outputPath] = process.argv.slice(2);
+
+function stringProperty(error, key) {
+  for (let value = error; value !== null; value = Object.getPrototypeOf(value)) {
+    if (types.isProxy(value)) return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor) return descriptor.value;
   }
+  return undefined;
+}
+
+function exception(error) {
+  if (!error || typeof error !== 'object' || types.isProxy(error)) return null;
+  const name = stringProperty(error, 'name');
+  const message = stringProperty(error, 'message');
+  return validException({ name, message }) ? { name, message } : null;
+}
+
+function thrownResult(error, entry, observe) {
+  if (!observe && !entry.throws) return { status: 12 };
+  const actual = exception(error);
+  if (!actual) return { status: 13 };
+  if (observe) return { status: 0, throws: actual };
+  return { status: isDeepStrictEqual(actual, entry.throws) ? 0 : 12 };
+}
+
+function returnedResult(result, entry, observe) {
+  if (types.isPromise(result)) return { status: 13 };
+  if (entry.throws && !observe) return { status: 11 };
+  const actual = entry.observeFirst ? entry.args[0] : result;
+  if (!observe) return { status: isDeepStrictEqual(actual, entry.expected) ? 0 : 11 };
+  if (entry.throws) return { status: 11 };
+  const expected = JSON.parse(checkedJSON(actual));
+  if (!isDeepStrictEqual(actual, expected)) return { status: 13 };
+  return { status: 0, expected };
+}
+
+export function check(subject, entry, observe) {
+  let result;
+  try {
+    result = subject(...entry.args);
+  } catch (error) {
+    return thrownResult(error, entry, observe);
+  }
+  return returnedResult(result, entry, observe);
+}
+
+function run(subject) {
+  if (typeof subject !== 'function' || /^class\s/.test(Function.prototype.toString.call(subject)))
+    return { status: 10 };
+  if (!casePath) return { status: 0 };
+  const input = JSON.parse(readFileSync(casePath, 'utf8'));
+  const entry = outputPath ? input.entry : input;
+  try {
+    return check(subject, entry, Boolean(outputPath && input.observe));
+  } catch {
+    return { status: 13 };
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { default: subject } = await import(pathToFileURL(modulePath).href);
+  const outcome = run(subject);
+  if (outputPath) writeFileSync(outputPath, JSON.stringify(outcome), { flag: 'wx' });
+  process.exitCode = outcome.status;
 }
