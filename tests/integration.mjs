@@ -4,13 +4,12 @@ import { readFileSync, cpSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { git, initFixture } from '../src/process.mjs';
 import { processFile } from '../src/crew.mjs';
-import { pathToFileURL } from 'node:url';
 test('Real Stryker rejects a surviving comparison then catches it after an added test', async () => {
   const marker = 'ci-' + Date.now();
   const argv = process.argv;
   try {
     process.argv = [process.execPath, resolve('src/cli.mjs'), '--demo', '--id', marker];
-    await import('../src/cli.mjs');
+    const { main, readArgs } = await import('../src/cli.mjs');
     const dir = resolve('runs', marker);
     const receipt = JSON.parse(readFileSync(resolve(dir, 'report.json'))).rows[0];
     assert.equal(receipt.status, 'held');
@@ -19,7 +18,11 @@ test('Real Stryker rejects a surviving comparison then catches it after an added
     assert.equal(receipt.verdict.gains.length, 1);
     assert.equal(receipt.verdict.newScore, 100);
     const log = readFileSync(resolve(dir, 'events.jsonl'), 'utf8');
-    await import(pathToFileURL(resolve('src/cli.mjs')).href + '?second');
+    await main(readArgs(), {
+      now: Date.now,
+      notify: async () => {},
+      processItem: () => assert.fail('Completed shift restarted a worker'),
+    });
     assert.equal(readFileSync(resolve(dir, 'events.jsonl'), 'utf8'), log);
   } finally {
     process.argv = argv;

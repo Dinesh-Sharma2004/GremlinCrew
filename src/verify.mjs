@@ -5,7 +5,7 @@ function timing(events) {
   let invalid = 0;
 
   for (const event of events) {
-    const at = typeof event?.at === 'string' ? Date.parse(event.at) : NaN;
+    const at = typeof event?.at === 'string' ? Date.parse(event.at) : Number.NaN;
     if (!Number.isFinite(at)) {
       invalid += 1;
       continue;

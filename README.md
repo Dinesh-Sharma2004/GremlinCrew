@@ -46,6 +46,8 @@ npm run crew -- --config gremlin.config.json --no-publish --limit 1 --id local-c
 npm run shift
 ```
 
+Use a local JSON config in this folder or a subfolder. For external configurations, set `GREMLIN_CONFIG_ROOT` to the approved directory. CLI target checkouts resolve inside the workspace or its parent, including `../GremlinTarget`. Set `GREMLIN_TARGET_ROOT` to an additional trusted parent for checkouts elsewhere. Config files must be ordinary JSON files with simple names made of letters, digits, dots, underscores and hyphens. Symlinks and traversal outside these locations are rejected. Only configure repositories whose tests you trust.
+
 Run `mkdir -p runs` once before enabling redirection. Put this line in your crontab, replacing both absolute paths. Ensure Tirion and Git are available to the scheduled user.
 
 ```cron

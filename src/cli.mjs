@@ -1,3 +1,4 @@
+import { configFile, targetFolder } from './local-paths.mjs';
 import { attemptFile } from './recover.mjs';
 import { isTransient } from './retry.mjs';
 import { fileURLToPath } from 'node:url';
@@ -22,9 +23,9 @@ const configTypes = {
   hours: 'number',
 };
 
-function readConfig(path) {
+function readConfig(path, root) {
   if (path === undefined) return {};
-  const config = JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const config = JSON.parse(readFileSync(configFile(path, root), 'utf8'));
   if (config === null || typeof config !== 'object' || Array.isArray(config))
     throw Error('Config must be a JSON object');
   const settings = {};
@@ -36,7 +37,7 @@ function readConfig(path) {
   return settings;
 }
 
-export function readArgs(argv = process.argv.slice(2)) {
+export function readArgs(argv = process.argv.slice(2), root = process.cwd()) {
   const { values: cli } = parseArgs({
     args: argv,
     allowNegative: true,
@@ -55,7 +56,7 @@ export function readArgs(argv = process.argv.slice(2)) {
       config: { type: 'string' },
     },
   });
-  return { ...readConfig(cli.config), ...cli };
+  return { ...readConfig(cli.config, root), ...cli };
 }
 
 function automaticArgs(args) {
@@ -63,14 +64,18 @@ function automaticArgs(args) {
     throw Error('Automatic shifts use trusted local settings only');
   return {
     ...args,
-    target: process.env.GREMLIN_TARGET || '../GremlinTarget',
+    target: automaticTarget(),
     deep: true,
     limit: args.pilot ? '1' : process.env.GREMLIN_LIMIT || '200',
     hours: args.pilot ? '0.5' : process.env.GREMLIN_HOURS || '8',
   };
 }
 
-function automaticRevision(target) {
+function automaticTarget() {
+  return resolve(process.env.GREMLIN_TARGET || '../GremlinTarget');
+}
+function automaticRevision() {
+  const target = automaticTarget();
   const revision = git(target, 'rev-parse', 'HEAD');
   if (!process.env.GREMLIN_TARGET && revision !== 'cc130a5adac67d13fe775d98739b6692aaee379a')
     throw Error(
@@ -110,11 +115,11 @@ function validateBudget(args) {
     throw Error('Invalid run budget');
 }
 
-export function prepareShift(input, now = Date.now) {
+export function prepareShift(input, now = Date.now, root = process.cwd()) {
   const automatic = Boolean(input.night || input.pilot);
   const args = automatic ? automaticArgs(input) : input;
-  const targetPath = args.target && resolve(args.target);
-  const revisionAtStart = automatic ? automaticRevision(targetPath) : undefined;
+  const targetPath = automatic ? automaticTarget() : undefined;
+  const revisionAtStart = automatic ? automaticRevision() : undefined;
   const decision = args.night
     ? chooseShift({
         runs: resolve('runs'),
@@ -126,8 +131,8 @@ export function prepareShift(input, now = Date.now) {
   const id = decision?.id ?? args.id ?? (args.pilot ? 'pilot-' : 'shift-') + now();
   validateMode(args, id);
   const dir = resolve('runs', id);
-  const target = args.demo ? join(dir, 'fixture') : resolve(args.target);
   validateBudget(args);
+  const target = args.demo ? join(dir, 'fixture') : (targetPath ?? targetFolder(args.target, root));
   const skip = decision?.action === 'busy' || decision?.action === 'complete';
   return { args, automatic, revisionAtStart, id, dir, target, skip };
 }
@@ -409,7 +414,7 @@ async function finishShift(shift, errors, { now, notify, remote }) {
 }
 
 export async function main(input, services) {
-  const shift = prepareShift(input, services.now);
+  const shift = prepareShift(input, services.now, services.root);
   if (shift.skip) {
     console.log('Existing shift · no duplicate work started.', join(shift.dir, 'index.html'));
     return;

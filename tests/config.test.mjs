@@ -2,7 +2,15 @@ import test from 'node:test';
 import { prepareShift, readArgs, main, sweep } from '../src/cli.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  realpathSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
 
 function workspace(t) {
-  const cwd = mkdtempSync(join(tmpdir(), 'gremlin-config-'));
+  const cwd = realpathSync.native(mkdtempSync(join(tmpdir(), 'gremlin-config-')));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   return cwd;
 }
@@ -26,7 +34,7 @@ function childEnv() {
 function invoke(cwd, ...args) {
   const options = args.map((value, i) => (args[i - 1] === '--config' ? join(cwd, value) : value));
   try {
-    prepareShift(readArgs(options));
+    prepareShift(readArgs(options, cwd), Date.now, cwd);
   } catch (e) {
     return { status: 1, stderr: String(e.code) + ' ' + String(e), stdout: '' };
   }
@@ -219,7 +227,7 @@ test('config requires a JSON object and readable valid JSON', (t) => {
     rejected(configured(cwd, value), /Config must be a JSON object/);
   writeFileSync(join(cwd, 'broken.json'), '{');
   rejected(invoke(cwd, '--config', 'broken.json'), /SyntaxError/);
-  rejected(invoke(cwd, '--config', 'missing.json'), /ENOENT/);
+  rejected(invoke(cwd, '--config', 'missing.json'), /existing regular JSON file/);
   rejected(invoke(cwd, '--config'), /ERR_PARSE_ARGS_INVALID_OPTION_VALUE/);
 });
 
@@ -268,6 +276,7 @@ test('Scout records real counts from its injected SonarQube reader', async (t) =
   await main(
     { target, id, hours: 0.001 },
     {
+      root: cwd,
       now: () => (start += 3600000),
       remote: async () => ({ scoutMetrics: async () => ({ coverage: { 'src/one.js': 85 }, issues: [] }) }),
     },
@@ -279,12 +288,14 @@ test('Scout records real counts from its injected SonarQube reader', async (t) =
 });
 
 test('Notification sees the rendered report and a delivery error leaves the journal finished', async (t) => {
-  const { target } = fixture(workspace(t)),
+  const cwd = workspace(t),
+    { target } = fixture(cwd),
     id = 'notify-' + Date.now(),
     dir = join(process.cwd(), 'runs', id);
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   let notified;
   const services = {
+    root: cwd,
     now: () => 100,
     processItem: async ({ item, key, dir: folder }) => {
       mkdirSync(folder, { recursive: true });
@@ -363,13 +374,14 @@ test('Characterization is opt-in, saved in the plan and cannot be switched on re
   });
   const path = join(cwd, 'options.json');
   writeFileSync(path, JSON.stringify({ id, target, limit: 1, characterize: true, publish: true }));
-  const args = readArgs(['--config', path, '--no-publish']);
+  const args = readArgs(['--config', path, '--no-publish'], cwd);
   assert.equal(args.characterize, true);
   assert.equal(args.publish, false);
-  assert.equal(readArgs(['--config', path, '--no-characterize']).characterize, false);
+  assert.equal(readArgs(['--config', path, '--no-characterize'], cwd).characterize, false);
   assert.equal(readArgs(['--characterize']).characterize, true);
   let calls = 0;
   const services = {
+    root: cwd,
     now: () => 100,
     processItem: async ({ dir: folder, item, key, characterize }) => {
       assert.equal(characterize, true);
