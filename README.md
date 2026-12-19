@@ -4,6 +4,14 @@
 
 Gremlin Crew asks [Tirion](https://www.sonarsource.com/) for a concrete test against a surviving [Stryker](https://stryker-mutator.io/docs/stryker-js/introduction/) mutation. Five roles run on [Future AGI Omega](https://github.com/future-agi/omega). The morning brief records the original expression, the mutation, the proposed test and the evidence for or against sending it for review.
 
+## Overnight evidence and Omega Studio
+
+The [timestamped log](runs/overnight-evidence.log) covers the first 84 of 104 queued files on [simple-statistics](https://github.com/simple-statistics/simple-statistics/tree/cc130a5adac67d13fe775d98739b6692aaee379a). Gremlin Crew ran on Omega with Tirion from December 18, 2026 at 20:24:40 UTC through December 19 at 03:43:58 UTC in this excerpt. All 4,318 events retain their original timestamps. The export includes public source filenames, workflow stages and outcomes. It omits machine paths, internal identifiers and raw model output.
+
+The agents checked 648 proposed cases. Seventeen files were clean, 66 were rejected and one patch passed local verification. On `src/approx_equal.js`, the new test caught the one missed mutation, taking the score from 80% to 100%. The patch stayed local. The [SonarQube Cloud gate](https://sonarcloud.io/dashboard?id=Dinesh-Sharma2004_GremlinCrew) covers Gremlin Crew itself.
+
+[Run the five agents in Omega Studio](studio/README.md) to inspect a separate, reproducible check of that file. The overnight CLI run and the interactive Studio check share their agent definitions and have separate histories.
+
 ## Quick start
 
 Use Git and Node.js 22.18 or later. The local development machine used Node 26.13. Run these commands from the repository root.

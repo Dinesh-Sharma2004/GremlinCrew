@@ -1,7 +1,14 @@
 node_modules/
-runs/
+/runs/*
 .env
+.env.*
+!.env.example
+*.key
+*.pem
+*.sqlite*
 lcov.info
 .stryker-tmp/
 .scannerwork/
 *.log
+!/runs/overnight-evidence.log
+.omega/

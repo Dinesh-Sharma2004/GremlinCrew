@@ -1,14 +1,5 @@
-export async function conduct({ model, checkpoint, onEvent, journalFile, id }) {
-  const {
-    AgentWorkflowRunner,
-    OmegaRuntime,
-    ProviderRegistry,
-    FileOmegaDurableTaskJournalStore,
-    defineWorkflow,
-    inputStep,
-    agentStep,
-    outputStep,
-  } = await import('@future-agi/omega-core');
+export async function defineCrew(model, name = 'Crew') {
+  const { defineWorkflow, inputStep, agentStep, outputStep } = await import('@future-agi/omega-core');
 
   const roles = ['scout', 'gremlin', 'author', 'judge', 'reporter'];
   const agents = roles.map((id) => ({
@@ -27,7 +18,13 @@ export async function conduct({ model, checkpoint, onEvent, journalFile, id }) {
     outputStep('final', { inputFrom: 'nodes.reporter.content' }),
   ];
 
-  const workflow = defineWorkflow({ id: 'gremlincrew', name: 'Crew', steps }).workflow;
+  return defineWorkflow({ id: 'gremlincrew', name, steps });
+}
+
+export async function conduct({ model, checkpoint, onEvent, journalFile, id }) {
+  const { AgentWorkflowRunner, OmegaRuntime, ProviderRegistry, FileOmegaDurableTaskJournalStore } =
+    await import('@future-agi/omega-core');
+  const { workflow, agents } = await defineCrew(model);
   const runner = new AgentWorkflowRunner({
     runtime: new OmegaRuntime({
       providers: new ProviderRegistry().register(model),

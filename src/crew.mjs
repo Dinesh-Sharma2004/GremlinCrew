@@ -25,7 +25,7 @@ export function memo(dir, key, log) {
     return result;
   };
 }
-export async function processFile({
+export function createCrew({
   target,
   revision,
   item,
@@ -202,6 +202,16 @@ export async function processFile({
       };
     },
   };
+  return { model, checkpoint, onEvent, log, read };
+}
+
+export async function processFile(options) {
+  const {
+    dir,
+    key,
+    item: { file },
+  } = options;
+  const { model, checkpoint, onEvent, log, read } = createCrew(options);
   const last = checkpoint();
   const cp = last?.phase === 'failed' ? null : last;
   if (last?.phase === 'failed') log('retry', { file, completed: last.completedNodeIds });
