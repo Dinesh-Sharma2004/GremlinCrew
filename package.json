@@ -9,12 +9,14 @@
   "scripts": {
     "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "demo": "node src/cli.mjs --demo",
+    "shift": "node scripts/nightly.mjs",
+    "verify-log": "node scripts/verify-log.mjs",
     "night": "node --env-file-if-exists=.env src/cli.mjs --night",
     "pilot": "node --env-file-if-exists=.env src/cli.mjs --pilot",
     "sonar:review": "node scripts/sonar-watch.mjs",
     "crew": "node --env-file-if-exists=.env src/cli.mjs",
     "recovery": "node scripts/recovery.mjs",
-    "coverage": "node --experimental-test-coverage --test-coverage-include=src/*.mjs --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"tests/*.test.mjs\" tests/integration.mjs"
+    "coverage": "node --experimental-test-coverage --test-coverage-include=src/*.mjs --test-coverage-include=studio/*.mjs --test-coverage-include=scripts/*.mjs --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \"tests/*.test.mjs\" tests/integration.mjs"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.5.0",
