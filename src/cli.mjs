@@ -156,13 +156,15 @@ function validatePublication({ project, repo }) {
     throw Error('Publication requires an explicit repository, SonarQube project and both tokens');
 }
 
-async function buildQueue(settings, automatic, remote) {
+async function buildQueue(settings, automatic, remote, log) {
   const { target, revision, project, file, limit } = settings;
   const files = git(target, 'ls-tree', '-r', '--name-only', revision, '--', 'src')
     .split('\n')
     .filter((f) => /^src\/[\w-]+\.(js|ts)$/.test(f));
   const history = git(target, 'log', '-80', '--format=', '--name-only', revision, '--', 'src');
   const metrics = project ? await (await remote()).scoutMetrics(project) : {};
+  if (project)
+    log('sonar_read', { coverage: Object.keys(metrics.coverage).length, issues: metrics.issues.length });
   const baseRank = rank(files, history, metrics.coverage, metrics.issues);
   const ranked = automatic ? prioritize(baseRank, previousResults(resolve('runs'), settings)) : baseRank;
   const queue = ranked.filter((r) => !file || r.file === file).slice(0, limit);
@@ -176,12 +178,22 @@ async function loadPlan(shift, settings, { now, remote }) {
   const saved = load(plan);
   if (saved && JSON.stringify(saved.settings) !== JSON.stringify(settings))
     throw Error('Target revision or settings changed. Use a fresh ID.');
-  if (saved) return saved;
+  if (saved) {
+    if (!shift.read().some((e) => e.kind === 'shift_finished'))
+      log('shift_resumed', {
+        id,
+        revision: settings.revision,
+        queued: saved.queue.length,
+        sinceStartMs: now() - saved.started,
+      });
+    return saved;
+  }
   const started = now();
-  const queue = await buildQueue(settings, automatic, remote);
+  const queue = await buildQueue(settings, automatic, remote, log);
   const created = { settings, started, queue };
   save(plan, created);
   log('shift_started', {
+    model: process.env.GREMLIN_MODEL_LABEL ?? 'unspecified',
     id,
     revision: settings.revision,
     queued: queue.length,

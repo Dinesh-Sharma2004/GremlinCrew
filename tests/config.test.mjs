@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { prepareShift, readArgs } from '../src/cli.mjs';
+import { prepareShift, readArgs, main } from '../src/cli.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -117,6 +117,17 @@ test('config supplies settings without admitting unknown keys or starting file w
   const resumed = configured(cwd, config);
   assert.equal(resumed.status, 0, resumed.stderr);
   assert.deepEqual(readPlan(cwd, config.id), plan);
+  const events = join(dir, 'events.jsonl');
+  const start = JSON.parse(readFileSync(events, 'utf8').split('\n')[0]);
+  assert.equal(start.model, 'unspecified');
+  writeFileSync(events, JSON.stringify(start) + '\n');
+  assert.equal(configured(cwd, config).status, 0);
+  const resumedEvent = JSON.parse(readFileSync(events, 'utf8').split('\n')[1]);
+  assert.equal(resumedEvent.kind, 'shift_resumed');
+  assert.equal(resumedEvent.revision, revision);
+  assert.equal(resumedEvent.queued, 1);
+  assert.ok(resumedEvent.sinceStartMs >= 0);
+  rejected(configured(cwd, { ...config, limit: 2 }), /settings changed/);
 });
 
 test('explicit CLI options override JSON settings', (t) => {
@@ -234,4 +245,30 @@ test('CLI without config retains strict flag parsing and validation', (t) => {
   rejected(invoke(cwd, '--unknown'), /ERR_PARSE_ARGS_UNKNOWN_OPTION/);
   rejected(invoke(cwd, '--target', 'missing', '--limit', '0'), /Invalid run budget/);
   rejected(invoke(cwd), /Specify --target PATH/);
+});
+
+test('Scout records real counts from its injected SonarQube reader', async (t) => {
+  const cwd = workspace(t),
+    { target } = fixture(cwd),
+    id = 'metrics-' + Date.now();
+  const dir = join(process.cwd(), 'runs', id);
+  const original = process.env.SONAR_PROJECT_KEY;
+  process.env.SONAR_PROJECT_KEY = 'fixture';
+  t.after(() => {
+    if (original === undefined) delete process.env.SONAR_PROJECT_KEY;
+    else process.env.SONAR_PROJECT_KEY = original;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let start = 0;
+  await main(
+    { target, id, hours: 0.001 },
+    {
+      now: () => (start += 3600000),
+      remote: async () => ({ scoutMetrics: async () => ({ coverage: { 'src/one.js': 85 }, issues: [] }) }),
+    },
+  );
+  const first = JSON.parse(readFileSync(join(dir, 'events.jsonl'), 'utf8').split('\n')[0]);
+  assert.equal(first.kind, 'sonar_read');
+  assert.equal(first.coverage, 1);
+  assert.equal(first.issues, 0);
 });
