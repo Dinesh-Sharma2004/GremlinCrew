@@ -1,0 +1,240 @@
+import test from 'node:test';
+import { prepareShift, readArgs } from '../src/cli.mjs';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
+
+function workspace(t) {
+  const cwd = mkdtempSync(join(tmpdir(), 'gremlin-config-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  return cwd;
+}
+
+function childEnv() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (/^(GREMLIN_|SONAR_|GITHUB_|GIT_|OPENAI_|TIRION_|NODE_OPTIONS$)/i.test(key)) delete env[key];
+  }
+  return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1' };
+}
+
+function invoke(cwd, ...args) {
+  const options = args.map((value, i) => (args[i - 1] === '--config' ? join(cwd, value) : value));
+  try {
+    prepareShift(readArgs(options));
+  } catch (e) {
+    return { status: 1, stderr: String(e.code) + ' ' + String(e), stdout: '' };
+  }
+  const result = spawnSync(process.execPath, [cli, ...args], {
+    cwd,
+    env: childEnv(),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 30000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  return result;
+}
+
+function configured(cwd, config, ...args) {
+  writeFileSync(join(cwd, 'config.json'), JSON.stringify(config));
+  return invoke(cwd, '--config', 'config.json', ...args);
+}
+
+function rejected(result, message) {
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.match(result.stderr, message);
+}
+
+function fixture(cwd) {
+  const target = join(cwd, 'target');
+  mkdirSync(join(target, 'src'), { recursive: true });
+  writeFileSync(join(target, 'src', 'one.js'), 'export const one = 1;\n');
+  writeFileSync(join(target, 'src', 'two.js'), 'export const two = 2;\n');
+  const env = { ...childEnv(), GIT_CONFIG_GLOBAL: join(cwd, 'empty-git-config') };
+  writeFileSync(env.GIT_CONFIG_GLOBAL, '');
+  const git = (...args) => execFileSync('git', args, { cwd: target, env, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('add', 'src');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+  return { target, revision: git('rev-parse', 'HEAD') };
+}
+
+function readPlan(cwd, id) {
+  return JSON.parse(readFileSync(join(cwd, 'runs', id, 'plan.json'), 'utf8'));
+}
+
+test('config supplies settings without admitting unknown keys or starting file work', (t) => {
+  const cwd = workspace(t);
+  const { target, revision } = fixture(cwd);
+  const config = {
+    id: 'configured',
+    target: 'target',
+    file: 'src/one.js',
+    limit: 1,
+    hours: 1e-20,
+    deep: true,
+    publish: false,
+    start: 123,
+    started: 123,
+    night: true,
+    pilot: true,
+    demo: true,
+    project: 'not-a-project',
+    base: 'not-a-branch',
+    config: 'missing.json',
+  };
+  const result = configured(cwd, config);
+  assert.equal(result.status, 0, result.stderr);
+  const plan = readPlan(cwd, config.id);
+  const expected = {
+    deep: true,
+    target,
+    revision,
+    project: '',
+    repo: '',
+    example: false,
+    file: 'src/one.js',
+    hours: 1e-20,
+    limit: 1,
+    base: 'main',
+  };
+  assert.equal(JSON.stringify(plan.settings), JSON.stringify(expected));
+  assert.ok(plan.started > 123);
+  assert.deepEqual(
+    plan.queue.map((item) => item.file),
+    ['src/one.js'],
+  );
+  const dir = join(cwd, 'runs', config.id);
+  assert.equal(existsSync(join(dir, 'running.pid')), false);
+  assert.equal(existsSync(join(dir, 'report.json')), false);
+  const resumed = configured(cwd, config);
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.deepEqual(readPlan(cwd, config.id), plan);
+});
+
+test('explicit CLI options override JSON settings', (t) => {
+  const cwd = workspace(t);
+  const { target } = fixture(cwd);
+  const result = configured(
+    cwd,
+    {
+      id: 'from-config',
+      target: 'missing',
+      file: 'src/one.js',
+      limit: 2,
+      hours: 2e-20,
+      deep: false,
+      publish: false,
+    },
+    '--id',
+    'from-cli',
+    '--target',
+    'target',
+    '--file',
+    'src/two.js',
+    '--limit',
+    '1',
+    '--hours',
+    '1e-20',
+    '--deep',
+  );
+  assert.equal(result.status, 0, result.stderr);
+  const plan = readPlan(cwd, 'from-cli');
+  assert.equal(plan.settings.target, target);
+  assert.equal(plan.settings.file, 'src/two.js');
+  assert.equal(plan.settings.limit, 1);
+  assert.equal(plan.settings.hours, 1e-20);
+  assert.equal(plan.settings.deep, true);
+  assert.deepEqual(
+    plan.queue.map((item) => item.file),
+    ['src/two.js'],
+  );
+  assert.equal(existsSync(join(cwd, 'runs', 'from-config')), false);
+});
+
+test('false JSON booleans stay disabled', (t) => {
+  const cwd = workspace(t);
+  fixture(cwd);
+  const result = configured(cwd, {
+    id: 'disabled',
+    target: 'target',
+    hours: 1e-20,
+    deep: false,
+    publish: false,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const { settings } = readPlan(cwd, 'disabled');
+  assert.equal(Object.hasOwn(settings, 'deep'), false);
+  assert.equal(settings.repo, '');
+  assert.equal(settings.limit, 200);
+});
+
+test('config rejects incorrect field types before creating a run', (t) => {
+  const cwd = workspace(t);
+  const invalid = [
+    ['id', 42],
+    ['target', true],
+    ['file', []],
+    ['limit', '2'],
+    ['hours', '0.5'],
+    ['deep', 'false'],
+    ['deep', 0],
+    ['publish', 'false'],
+    ['publish', 'true'],
+    ['publish', null],
+  ];
+  for (const [key, value] of invalid) {
+    const result = configured(cwd, { [key]: value });
+    rejected(result, new RegExp(`Invalid config ${key}: expected`));
+  }
+  assert.equal(existsSync(join(cwd, 'runs')), false);
+});
+
+test('config requires a JSON object and readable valid JSON', (t) => {
+  const cwd = workspace(t);
+  for (const value of [null, [], 'settings', false])
+    rejected(configured(cwd, value), /Config must be a JSON object/);
+  writeFileSync(join(cwd, 'broken.json'), '{');
+  rejected(invoke(cwd, '--config', 'broken.json'), /SyntaxError/);
+  rejected(invoke(cwd, '--config', 'missing.json'), /ENOENT/);
+  rejected(invoke(cwd, '--config'), /ERR_PARSE_ARGS_INVALID_OPTION_VALUE/);
+});
+
+test('config budgets use the existing run budget checks', (t) => {
+  const cwd = workspace(t);
+  for (const budget of [{ limit: 0 }, { limit: 1.5 }, { hours: 0 }, { hours: 169 }])
+    rejected(configured(cwd, { target: 'missing', ...budget }), /Invalid run budget/);
+  assert.equal(existsSync(join(cwd, 'runs')), false);
+});
+
+test('config preserves mode, ID, automatic shift and publication guards', (t) => {
+  const cwd = workspace(t);
+  const deepGuard = /Deep investigation requires a local target without publication/;
+  rejected(configured(cwd, { target: 'missing', deep: true, publish: true }), deepGuard);
+  rejected(configured(cwd, { target: 'missing', deep: true, publish: false }, '--publish'), deepGuard);
+  rejected(configured(cwd, { deep: true }, '--demo'), deepGuard);
+  rejected(configured(cwd, { target: 'missing' }, '--demo'), /Example and target modes are exclusive/);
+  rejected(configured(cwd, { id: '../escape', target: 'missing' }), /Use a short alphanumeric run ID/);
+  for (const flag of ['--night', '--pilot'])
+    rejected(
+      configured(cwd, { target: 'missing' }, flag),
+      /Automatic shifts use trusted local settings only/,
+    );
+  rejected(configured(cwd, { start: 123, demo: true }), /Specify --target PATH/);
+  assert.equal(existsSync(join(cwd, 'runs')), false);
+});
+
+test('CLI without config retains strict flag parsing and validation', (t) => {
+  const cwd = workspace(t);
+  rejected(invoke(cwd, '--unknown'), /ERR_PARSE_ARGS_UNKNOWN_OPTION/);
+  rejected(invoke(cwd, '--target', 'missing', '--limit', '0'), /Invalid run budget/);
+  rejected(invoke(cwd, '--deep', '--publish', '--target', 'missing'), /Deep investigation requires/);
+  rejected(invoke(cwd), /Specify --target PATH/);
+});
