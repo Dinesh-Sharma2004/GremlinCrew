@@ -1,3 +1,5 @@
+import { attemptFile } from './recover.mjs';
+import { isTransient } from './retry.mjs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -257,7 +259,7 @@ function errorRow(item, key, folder, error) {
   };
 }
 
-async function runItem(shift, item, paths, processItem) {
+async function runItem(shift, item, paths, { processItem, now, sleep }) {
   const { settings, id, publish, deadline, log } = shift;
   const { target, revision, example, deep } = settings;
   const { key, folder, file } = paths;
@@ -268,26 +270,29 @@ async function runItem(shift, item, paths, processItem) {
     findings: item.issues?.length,
   });
   try {
-    const row = await processItem({
-      target,
-      revision,
-      item,
-      id,
-      key,
-      dir: folder,
-      example,
-      publish,
-      deep: Boolean(deep),
-      deadline,
-      afterStep: (step, path) => afterStep(example, step, path),
-    });
+    const row = await attemptFile(
+      () =>
+        processItem({
+          target,
+          revision,
+          item,
+          id,
+          key,
+          dir: folder,
+          example,
+          publish,
+          deep: Boolean(deep),
+          deadline,
+          afterStep: (step, path) => afterStep(example, step, path),
+        }),
+      { key, deadline, log, isTransient, now, sleep },
+    );
     save(file, row);
     log('file_done', { key, status: row.status, gains: row.verdict?.gains.length ?? 0 });
     return { row, errors: 0 };
   } catch (e) {
     const error = String(e.message).slice(0, 300);
     const row = errorRow(item, key, folder, error);
-    log('file_error', { key, error });
     return { row, errors: 1 };
   }
 }
@@ -309,7 +314,8 @@ async function writeReport(dir, report) {
   render(dir, report);
 }
 
-async function runQueue(shift, { now, processItem }) {
+async function runQueue(shift, services) {
+  const { now } = services;
   const { dir, settings, saved, report, deadline, read } = shift;
   let errors = 0;
   for (const item of saved.queue) {
@@ -317,7 +323,7 @@ async function runQueue(shift, { now, processItem }) {
     let row = load(paths.file);
     if (!row) {
       if (now() >= deadline) break;
-      const result = await runItem(shift, item, paths, processItem);
+      const result = await runItem(shift, item, paths, services);
       row = result.row;
       errors += result.errors;
     }
