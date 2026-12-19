@@ -133,3 +133,13 @@ test('A partial GitHub response never promotes a draft', async () => {
   assert.equal(result.ready, false);
   assert.ok(!f.calls.includes('/graphql'));
 });
+
+test('Publishing requires an explicit GraphQL promotion confirmation', async () => {
+  const f = fake();
+  const github = (...params) =>
+    params[0] === '/graphql' ? { errors: [{ message: 'denied' }] } : f.github(...params);
+  await assert.rejects(
+    publisher(config, { github, api: f.api, polls: 1 })(row, () => {}),
+    /promotion not confirmed/,
+  );
+});
