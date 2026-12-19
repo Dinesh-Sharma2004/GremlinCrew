@@ -376,29 +376,106 @@ globalThis.mountGremlinInspector = function mountGremlinInspector(root, runs, on
       renderViewer(viewer);
     }
   }
-  function highlight(code, text) {
-    const pattern =
-      /(\/\/.*$|#.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`|\b(?:function|return|const|let|var|if|else|try|catch|throw|new|class|import|export|from|async|await|def|for|while|in|of|true|false|null|None|assert|public|private|static|void)\b|\b\d+(?:\.\d+)?\b)/g;
-    let end = 0;
-    for (const match of text.matchAll(pattern)) {
-      const t = match[0];
-      code.append(doc.createTextNode(text.slice(end, match.index)));
-      code.append(
-        el(
-          'span',
-          /^[/#]/.test(t)
-            ? 'gi-comment'
-            : /^["'`]/.test(t)
-              ? 'gi-string'
-              : /^\d/.test(t)
-                ? 'gi-number'
-                : 'gi-keyword',
-          t,
-        ),
-      );
-      end = match.index + t.length;
+  const highlightKeywords = new Set([
+    'function',
+    'return',
+    'const',
+    'let',
+    'var',
+    'if',
+    'else',
+    'try',
+    'catch',
+    'throw',
+    'new',
+    'class',
+    'import',
+    'export',
+    'from',
+    'async',
+    'await',
+    'def',
+    'for',
+    'while',
+    'in',
+    'of',
+    'true',
+    'false',
+    'null',
+    'None',
+    'assert',
+    'public',
+    'private',
+    'static',
+    'void',
+  ]);
+
+  function highlightDigit(ch) {
+    return ch >= '0' && ch <= '9';
+  }
+
+  function highlightWord(ch) {
+    return highlightDigit(ch) || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_';
+  }
+
+  function highlightQuoteEnd(text, start, unmatched) {
+    const quote = text[start];
+    if (unmatched.has(quote)) return -1;
+    for (let i = start + 1; i < text.length; i++) {
+      if (text[i] === quote) return i + 1;
+      if (text[i] === '\\') i++;
     }
-    code.append(doc.createTextNode(text.slice(end)));
+    unmatched.add(quote);
+    return -1;
+  }
+
+  function highlightNumberEnd(text, start) {
+    let end = start;
+    while (highlightDigit(text[end])) end++;
+    if (text[end] !== '.' || !highlightDigit(text[end + 1])) return end;
+    let fraction = end + 1;
+    while (highlightDigit(text[fraction])) fraction++;
+    return highlightWord(text[fraction]) ? end : fraction;
+  }
+
+  function highlightWordToken(text, start) {
+    if (highlightDigit(text[start])) {
+      const end = highlightNumberEnd(text, start);
+      if (!highlightWord(text[end])) return [end, 'gi-number'];
+    }
+    let end = start + 1;
+    while (highlightWord(text[end])) end++;
+    const keyword = highlightKeywords.has(text.slice(start, end));
+    return [end, keyword ? 'gi-keyword' : ''];
+  }
+
+  function highlightToken(text, start, unmatched) {
+    const ch = text[start];
+    if (ch === '#' || (ch === '/' && text[start + 1] === '/')) {
+      return [text.length, 'gi-comment'];
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const end = highlightQuoteEnd(text, start, unmatched);
+      if (end !== -1) return [end, 'gi-string'];
+    }
+    if (highlightWord(ch)) return highlightWordToken(text, start);
+    return [start + 1, ''];
+  }
+
+  function highlight(code, text) {
+    const unmatched = new Set();
+    let plain = 0;
+    let cursor = 0;
+    while (cursor < text.length) {
+      const [end, cls] = highlightToken(text, cursor, unmatched);
+      if (cls) {
+        code.append(doc.createTextNode(text.slice(plain, cursor)));
+        code.append(el('span', cls, text.slice(cursor, end)));
+        plain = end;
+      }
+      cursor = end;
+    }
+    code.append(doc.createTextNode(text.slice(plain)));
   }
   function renderViewer(viewer) {
     viewer.replaceChildren();

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import '../studio/view/inspector.js';
 
 class Element {
   constructor(doc, tag) {
@@ -180,9 +181,8 @@ const sample = () => ({
 });
 const label = (name) => '[aria-label="' + name + '"]';
 
-test('Inspector follows a file from source through its assertions, probes and final disposition', async (t) => {
+test('Inspector follows a file from source through its assertions, probes and final disposition', (t) => {
   const root = context(t).body;
-  await import('../studio/view/inspector.js');
   let closed = false;
   globalThis.mountGremlinInspector(root, [sample(), { id: 'empty', rows: [] }], () => {
     closed = true;
@@ -334,4 +334,27 @@ test('Studio bridge handles live progress, draft receipts, report import and bad
   answer.textContent = 'invalid';
   observe();
   assert.ok(receipt.removed);
+});
+
+test('Highlighting preserves escaped strings, comments, numbers and long unfinished input', (t) => {
+  const root = context(t).body,
+    run = sample();
+  const lines = [
+    'const x = 12.75; // comment',
+    'return "a\\"b";',
+    "let y = 'can\\'t';",
+    '"' + '\\"'.repeat(50000) + '\\',
+    'return true;',
+  ];
+  run.rows[0].source = lines.join('\n');
+  globalThis.mountGremlinInspector(root, [run], () => {});
+  const blocks = root.querySelector('.gi-code').querySelectorAll('code');
+  assert.deepEqual(
+    blocks.map((n) => n.textContent),
+    lines,
+  );
+  assert.equal(blocks[0].querySelector('.gi-number').textContent, '12.75');
+  assert.equal(blocks[0].querySelector('.gi-comment').textContent, '// comment');
+  assert.equal(blocks[1].querySelector('.gi-string').textContent, '"a\\"b"');
+  assert.equal(blocks[4].querySelector('.gi-keyword').textContent, 'return');
 });
