@@ -26,7 +26,13 @@ test('Real Stryker rejects a surviving comparison then catches it after an added
   }
 });
 test('A failing simulated SonarQube gate elicits exactly two revisions', async () => {
-  await import('../scripts/feedback-drill.mjs');
+  const { result } = await import('../scripts/feedback-drill.mjs');
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.gate, 'ERROR');
+  assert.deepEqual(
+    result.attempts.map(({ attempt }) => attempt),
+    [0, 1, 2],
+  );
 });
 test('A probe must distinguish a survivor before the full suite and Stryker can verify it', async () => {
   const id = 'deep-' + Date.now();

@@ -37,7 +37,7 @@ const options = {
     return { pr: null, gate: 'ERROR', ready: false, issues: [{ message: 'Review attempt ' + calls }] };
   },
 };
-const result = await processFile(options);
+export const result = await processFile(options);
 assert.equal(calls, 3);
 assert.equal(result.status, 'rejected');
 assert.equal(result.attempts.length, 3);
