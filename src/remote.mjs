@@ -140,7 +140,7 @@ async function gateIssues(api, project, number) {
 
 export function publisher(
   { repo, revision, base, project },
-  { github, api = sonar, sleep = pause, polls = 24 } = {},
+  { github, api = sonar, sleep = pause, polls = Number(process.env.GREMLIN_GATE_POLLS) || 24 } = {},
 ) {
   const gh = connect(repo, github);
   if (!/^[\w.-]+$/.test(base)) throw Error('Choose your own repository and a single base branch');

@@ -143,3 +143,23 @@ test('Publishing requires an explicit GraphQL promotion confirmation', async () 
     /promotion not confirmed/,
   );
 });
+
+test('The environment sets the poll count and sleep occurs between attempts', async () => {
+  const f = fake({ stale: true });
+  const saved = process.env.GREMLIN_GATE_POLLS;
+  const pauses = [];
+  try {
+    process.env.GREMLIN_GATE_POLLS = '2';
+    const result = await publisher(config, {
+      github: f.github,
+      api: f.api,
+      sleep: async (ms) => pauses.push(ms),
+    })(row, () => {});
+    assert.equal(result.gate, 'pending');
+    assert.equal(f.calls.filter((x) => x.endsWith('/check-runs')).length, 2);
+    assert.deepEqual(pauses, [15000]);
+  } finally {
+    if (saved === undefined) delete process.env.GREMLIN_GATE_POLLS;
+    else process.env.GREMLIN_GATE_POLLS = saved;
+  }
+});
