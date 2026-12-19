@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
-function processAlive(pid) {
+export function processAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -37,22 +37,19 @@ function directories(runs) {
   }
 }
 
-function finished(dir) {
+export function finished(dir) {
   const text = readLocal(join(dir, 'events.jsonl')) ?? '';
-  const lines = text.trimEnd().split(/\r?\n/);
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].trim()) continue;
+  return text.split(/\r?\n/).some((line) => {
+    if (!line.trim()) return false;
     try {
-      const event = JSON.parse(lines[i]);
-      return event?.kind === 'shift_finished';
+      return JSON.parse(line)?.kind === 'shift_finished';
     } catch {
-      if (i !== lines.length - 1 || text.endsWith('\n')) return false;
+      return false;
     }
-  }
-  return false;
+  });
 }
 
-function locked(dir, alive) {
+export function locked(dir, alive) {
   const value = readLocal(join(dir, 'running.pid'))?.trim();
   if (!value || !/^[1-9]\d*$/.test(value)) return false;
   const pid = Number(value);

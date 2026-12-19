@@ -1,0 +1,10 @@
+{
+  "target": "../GremlinTarget",
+  "limit": 104,
+  "hours": 8,
+  "deep": true,
+  "publish": true,
+  "start": {
+    "hour": 23
+  }
+}
