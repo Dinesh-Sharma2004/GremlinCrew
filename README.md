@@ -66,7 +66,7 @@ Only cases that pass on the original and distinguish the mutant are eligible. Th
 
 ## What gets executed
 
-- **Scout** ranks tracked top-level src/*.js and src/*.ts files at a pinned commit. A planning pass uses changes across up to 80 commits, Sonar coverage and unresolved issues. Missing coverage uses 50 for ranking and stays unknown in the report. The per-file Scout uses a fresh local Git checkout on its own codex/ branch and runs the unchanged test suite.
+- **Scout** ranks tracked top-level src/*.js and src/*.ts files at a pinned commit. A planning pass uses changes across up to 80 commits, Sonar coverage and unresolved issues. Missing coverage uses 50 for ranking and stays unknown in the report. The per-file Scout uses a fresh local Git checkout on its own `gremlin/` branch and runs the unchanged test suite.
 - **Gremlin** runs Stryker's command runner on one file. Mutants are matched by location, operator and full replacement. The report trims long snippets for display only.
 - **Author** passes up to six surviving changes and a source excerpt to Tirion. It designs argument lists and expected results as JSON. A fixed compiler converts these into strict Node assertions. Model output cannot select file paths, run shell commands or supply an executable test body.
 - **Judge** checks the staged diff, runs the entire supported suite three times, reruns Stryker and checks the diff again. A passing patch increases the fraction of mutants killed, loses no existing kills, and catches at least one survivor on identical mutation sets. Timeouts, mismatches, extra files or a missing gate never count as success. An unchanged score is reported for human review. Equivalence is not inferred from a failed attempt.

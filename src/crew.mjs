@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, basename, extname } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { journal, load, save } from './journal.mjs';
 import { conduct } from './workflow.mjs';
@@ -42,8 +42,8 @@ export function createCrew({
 }) {
   const { file } = item;
   const work = join(dir, 'work');
-  const branch = 'codex/gremlin-' + id + '-' + key;
-  const path = 'test/gremlin-' + key + '.test.js';
+  const branch = 'gremlin/' + id + '-' + key;
+  const path = 'test/gremlin-' + basename(file, extname(file)) + '-' + key.slice(0, 6) + '.test.js';
   const { log, checkpoint, onEvent } = journal(dir);
   const once = memo(dir, file + '@' + revision, log);
   const read = (name) => load(join(dir, name + '.json'));

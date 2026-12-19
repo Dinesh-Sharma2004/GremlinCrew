@@ -37,7 +37,7 @@ test('Scout paginates and preserves missing coverage', async () => {
 });
 const config = { repo: 'org/test', project: 'demo', base: 'main', revision: 'rev' };
 const row = {
-  path: 'test/gremlin-111111111111.test.js',
+  path: 'test/gremlin-x-111111.test.js',
   branch: 'branch',
   tree: 'tree',
   clean: true,

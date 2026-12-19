@@ -28,19 +28,15 @@ export function judge(before, after, passes, clean) {
       'Inconclusive mutation result, including timeout or build failure',
     ],
     [!killed.some((k) => results.get(k.key) !== 'Killed'), 'Lost a previously detected mutation'],
-    [
-      gains.length > 0 && newScore > oldScore,
-      'No additional mutants killed. Review for equivalent behavior',
-    ],
+    [gains.length > 0 && newScore > oldScore, 'No additional mutants killed. Review for equivalent behavior'],
   ];
   const reason = checks.find(([ok]) => !ok)?.[1] ?? null;
   return { oldScore, newScore, gains: reason ? [] : gains, reason };
 }
 
 export function guard(work, revision, path, code) {
-  if (!/^test\/gremlin-[a-f0-9]{12}\.test\.js$/.test(path)) return false;
-  if (!lstatSync(join(work, path)).isFile() || readFileSync(join(work, path), 'utf8') !== code)
-    return false;
+  if (!/^test\/gremlin-[a-zA-Z0-9_-]+-[a-f0-9]{6}\.test\.js$/.test(path)) return false;
+  if (!lstatSync(join(work, path)).isFile() || readFileSync(join(work, path), 'utf8') !== code) return false;
   if (git(work, 'diff', '--no-renames', '--name-status', revision, '--') !== 'A\t' + path) return false;
   if (git(work, 'ls-files', '--others', '--exclude-standard') !== '') return false;
   return (

@@ -103,7 +103,7 @@ test('Diff guard refuses even one unrelated tracked or untracked edit', (t) => {
   writeFileSync(join(dir, 'src', 'f.js'), 'export default 1');
   initFixture(dir);
   const rev = git(dir, 'rev-parse', 'HEAD');
-  const path = 'test/gremlin-abcdef123456.test.js';
+  const path = 'test/gremlin-f-abcdef.test.js';
   writeFileSync(join(dir, path), 'test');
   git(dir, 'add', path);
   assert.equal(guard(dir, rev, path, 'test'), true);
