@@ -1,0 +1,191 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const pinned = 'cc130a5adac67d13fe775d98739b6692aaee379a';
+const read = (file) => readFileSync(file, 'utf8');
+const view = (name) => read(fileURLToPath(new URL('./view/' + name, import.meta.url)));
+const fileName = /^src\/[a-z0-9_-]+\.js$/;
+export function publicRows(log) {
+  const files = new Map();
+  for (const line of log.trim().split(/\r?\n/)) {
+    const match = /^\S+ (\w+) (.+)$/.exec(line);
+    if (!match) continue;
+    const {
+      file,
+      phase,
+      completed,
+      status,
+      index,
+      outcome,
+      line: location,
+      count,
+      survivors,
+    } = JSON.parse(match[2]);
+    if (!fileName.test(file)) continue;
+    if (match[1] === 'file_started')
+      files.set(file, {
+        file,
+        steps: [],
+        before: [],
+        probes: [],
+        gate: 'unconfigured',
+        passes: null,
+        clean: false,
+        code: null,
+        verdict: null,
+        source: '',
+      });
+    const row = files.get(file);
+    if (!row) continue;
+    switch (match[1]) {
+      case 'checkpoint':
+        if (phase === 'finished') row.steps = completed;
+        break;
+      case 'mutants':
+        row.mutationCount = count;
+        row.notes =
+          count +
+          ' mutation' +
+          (count === 1 ? '' : 's') +
+          ' · ' +
+          survivors +
+          ' survivor' +
+          (survivors === 1 ? '' : 's');
+        break;
+      case 'probe_result': {
+        const probe = (row.probes[index] ??= { index, line: location, trials: [] });
+        probe.trials.push(outcome);
+        break;
+      }
+      case 'file_done':
+        row.status = status;
+        row.reason =
+          status === 'held'
+            ? 'Local verification passed. No target PR gate was checked.'
+            : 'Open the corresponding local report for the full decision.';
+        break;
+    }
+  }
+  return [...files.values()].filter((r) => r.status);
+}
+export function benchmarkSources(target, files) {
+  const sources = {};
+  // Only the public pinned tree is eligible. Never read arbitrary source paths supplied by a report.
+  const git = (...args) =>
+    execFileSync('git', ['-C', target, ...args], {
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  try {
+    const allowed = files ? new Set(files.filter((name) => fileName.test(name))) : null;
+    const paths = git('ls-tree', '-r', '--name-only', pinned, '--', 'src')
+      .trim()
+      .split('\n')
+      .filter((file) => fileName.test(file) && (!allowed || allowed.has(file)));
+    if (!paths.length) return sources;
+    const entries = execFileSync('git', ['-C', target, 'cat-file', '--batch'], {
+      input: paths.map((file) => pinned + ':' + file + '\n').join(''),
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    let cursor = 0;
+    for (const file of paths) {
+      const next = entries.indexOf(10, cursor);
+      const header = /^[0-9a-f]+ blob (\d+)$/.exec(entries.toString('ascii', cursor, next));
+      if (!header) break;
+      const end = next + 1 + Number(header[1]);
+      sources[file] = entries.toString('utf8', next + 1, end);
+      cursor = end + 1;
+    }
+  } catch {
+    /* A clone is optional for offline evidence. */
+  }
+  return sources;
+}
+
+export function inspectReport(report, sources, kind = 'CLI') {
+  return {
+    id: report.id,
+    kind,
+    revision: report.revision,
+    queued: report.queued,
+    rows: report.rows.map((row) => {
+      const { file, status, reason, gate, passes, clean, code, before, verdict, probes } = row;
+      const completed = report.events?.find(
+        (e) => e.kind === 'checkpoint' && e.file === file && e.phase === 'finished',
+      )?.completed;
+      return {
+        file,
+        status,
+        reason,
+        gate,
+        passes,
+        clean,
+        code,
+        before: before || [],
+        verdict,
+        probes: probes || [],
+        steps: completed || row.steps || [],
+        source: report.revision === pinned ? sources[file] || '' : '',
+      };
+    }),
+  };
+}
+
+function script(text) {
+  return text.replace(/<\/script/gi, '<\\/script');
+}
+export function prepareViewer(root) {
+  const rows = publicRows(read(join(root, 'runs/overnight-evidence.log')));
+  const sources = benchmarkSources(
+    resolve(process.env.GREMLIN_STUDIO_TARGET || join(root, '../GremlinTarget')),
+    null,
+  );
+
+  const comparison = JSON.parse(read(join(root, 'studio/scenarios.json')));
+  const sample = {
+    comparison,
+    sources,
+    id: 'Published excerpt',
+    kind: 'CLI',
+    revision: pinned,
+    queued: 104,
+    rows,
+  };
+  // The public Studio page receives only the shared excerpt and the unmodified public benchmark.
+  // Private report.json data is selected explicitly via the browser and stays in its tab.
+  const pack = JSON.stringify(sample).replaceAll('<', '\\u003c');
+  const css = JSON.stringify(view('inspector.css'));
+  const nonce = ' nonce="__OMEGA_STUDIO_CSP_NONCE__"';
+  return (
+    '<style' +
+    nonce +
+    '>' +
+    view('layout.css') +
+    '</style>' +
+    '<script' +
+    nonce +
+    '>' +
+    script(view('inspector.js') + '\n' + view('comparison.js')) +
+    '</script>' +
+    '<script' +
+    nonce +
+    '>(' +
+    script(view('bridge.js')) +
+    ')(' +
+    pack +
+    ',' +
+    script(css) +
+    ',document.currentScript.nonce)</script>' +
+    '<script' +
+    nonce +
+    '>' +
+    script(view('native.js')) +
+    '</script>'
+  );
+}

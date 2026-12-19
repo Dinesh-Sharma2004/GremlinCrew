@@ -2,35 +2,76 @@ import { askTirion } from './tirion.mjs';
 import { survived } from './gremlin.mjs';
 import { requestTuple } from './retry.mjs';
 
-export function readCases(response) {
+function invalidData() {
+  return new Error('Tirion returned invalid test data');
+}
+
+function parseResponse(response) {
+  if (typeof response !== 'string') throw invalidData();
   const text = response
     .trim()
-    .replace(/^\x60{3}(?:json)?\s*/i, '')
-    .replace(/\x60{3}\s*$/, '');
-  if (text.length > 4800) throw Error('Tirion response exceeds case limit');
-  let parsed;
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  if (text.length > 4800) throw new Error('Tirion response exceeds case limit');
   try {
-    parsed = JSON.parse(text, (key, value) => {
+    return JSON.parse(text, (key, value) => {
+      if (key === '__proto__' || key === 'prototype' || key === 'constructor') throw invalidData();
       if (
-        ['__proto__', 'constructor', 'prototype'].includes(key) ||
-        (typeof value === 'number' && !Number.isFinite(value))
+        typeof value === 'number' &&
+        (!Number.isFinite(value) ||
+          Object.is(value, -0) ||
+          (Number.isInteger(value) && !Number.isSafeInteger(value)))
       )
-        throw Error();
+        throw invalidData();
       return value;
     });
   } catch {
-    throw Error('Tirion returned invalid test data');
+    throw invalidData();
   }
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length > 5 ||
-    !parsed.every(
-      (c) => c && Array.isArray(c.args) && Object.hasOwn(c, 'expected') && Object.keys(c).length === 2,
-    )
-  )
-    throw Error('Expected at most five concrete input/output pairs');
-  return parsed;
 }
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function validateCases(value) {
+  if (
+    !Array.isArray(value) ||
+    value.length > 5 ||
+    !value.every(
+      (item) =>
+        isObject(item) &&
+        Object.keys(item).length === 2 &&
+        Object.hasOwn(item, 'args') &&
+        Array.isArray(item.args) &&
+        Object.hasOwn(item, 'expected'),
+    )
+  ) {
+    throw new Error('Expected at most five concrete input/output pairs');
+  }
+  return value;
+}
+
+export function readCases(response) {
+  return validateCases(parseResponse(response));
+}
+
+export function decodeProposal(response, arity) {
+  const value = parseResponse(response);
+  if (!Array.isArray(value)) throw invalidData();
+  if (value.every(isObject)) return validateCases(value);
+  const tuple = value.length === 1 && Array.isArray(value[0]) ? value[0] : value;
+  if (
+    tuple.length < 2 ||
+    tuple.some(isObject) ||
+    (Number.isInteger(arity) && arity > 0 && tuple.length !== arity + 1)
+  ) {
+    throw invalidData();
+  }
+  return [{ args: tuple.slice(0, -1), expected: tuple[tuple.length - 1] }];
+}
+
 export async function design({ file, source, before, feedback, example, log, focused }, ask = askTirion) {
   if (example) return [{ args: [17], expected: 'tomorrow' }];
   const changes = before
@@ -132,27 +173,5 @@ export async function design({ file, source, before, feedback, example, log, foc
     compact,
     log,
   );
-  try {
-    return readCases(answer);
-  } catch {
-    const raw = answer
-      .trim()
-      .replace(/^\x60{3}(?:json)?\s*/i, '')
-      .replace(/\x60{3}\s*$/, '');
-    let arr;
-    try {
-      arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length === 1 && Array.isArray(arr[0])) arr = arr[0];
-    } catch {
-      throw Error('Tirion returned invalid test data');
-    }
-    if (
-      !Array.isArray(arr) ||
-      arr.length < 2 ||
-      (arity && arr.length !== arity + 1) ||
-      arr.some((v) => v !== null && typeof v === 'object' && !Array.isArray(v))
-    )
-      throw Error('Tirion returned invalid test data');
-    return readCases(JSON.stringify([{ args: arr.slice(0, -1), expected: arr.at(-1) }]));
-  }
+  return decodeProposal(answer, arity);
 }

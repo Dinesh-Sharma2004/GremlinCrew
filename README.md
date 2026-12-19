@@ -8,9 +8,11 @@ Gremlin Crew asks [Tirion](https://www.sonarsource.com/) for a concrete test aga
 
 The [timestamped log](runs/overnight-evidence.log) covers the first 84 of 104 queued files on [simple-statistics](https://github.com/simple-statistics/simple-statistics/tree/cc130a5adac67d13fe775d98739b6692aaee379a). Gremlin Crew ran on Omega with Tirion from December 18, 2026 at 20:24:40 UTC through December 19 at 03:43:58 UTC in this excerpt. All 4,318 events retain their original timestamps. The export includes public source filenames, workflow stages and outcomes. It omits machine paths, internal identifiers and raw model output.
 
-The agents checked 648 proposed cases. Seventeen files were clean, 66 were rejected and one patch passed local verification. On `src/approx_equal.js`, the new test caught the one missed mutation, taking the score from 80% to 100%. The patch stayed local. The [SonarQube Cloud gate](https://sonarcloud.io/dashboard?id=Dinesh-Sharma2004_GremlinCrew) covers Gremlin Crew itself.
+The agents recorded 648 probe attempts. One distinguished a surviving mutation. Seventeen files were clean, 66 were rejected and one patch passed local verification. On `src/approx_equal.js`, the new test caught the one missed mutation, taking the score from 80% to 100%. The patch stayed local. The [SonarQube Cloud gate](https://sonarcloud.io/dashboard?id=Dinesh-Sharma2004_GremlinCrew) covers Gremlin Crew itself.
 
-[Run the five agents in Omega Studio](studio/README.md) to inspect a separate, reproducible check of that file. The overnight CLI run and the interactive Studio check share their agent definitions and have separate histories.
+[Open Gremlin Crew in Omega Studio](studio/README.md#enhanced-studio) to inspect a separate, reproducible check of that file. Use **Fit all** to see the complete graph. **File inspector** opens per-file source, probe outcomes and tests. The overnight CLI run and the interactive Studio check share their agent definitions and have separate histories.
+
+Select [**Edge cases**](studio/README.md#edge-cases) to compare the expected, original and corrected results for 28 cases. Gremlin Crew passed 10 of 20 checks before the fixes and 20 of 20 afterward. A separate CI event replay improved from 4 of 8 to 8 of 8. The PR gate checks use simulated responses.
 
 ## Quick start
 
@@ -79,4 +81,4 @@ Keep raw runs private. They contain copies of source files and Git data. Export 
 
 ## Development tools
 
-Tirion with local Qwen3.5-2B planned the project and drafted the Omega workflow, Scout, mutation parser, Judge and test compiler. OpenAI Codex wrote the prompts, corrected drafts, implemented substantial integration and supporting code, and adapted the earlier RelayProof report. See the build record for session references and limitations.
+Tirion with local Qwen3.5-2B planned the project and drafted the Omega workflow, Scout, mutation parser, Judge and test compiler. OpenAI Codex wrote the prompts, corrected drafts, implemented substantial integration and supporting code, and adapted the earlier RelayProof report. The later Studio controls and file inspector were generated with Tirion using OpenAI. Codex integrated and tested them. See the build record for session references and limitations.

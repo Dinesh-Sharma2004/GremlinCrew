@@ -51,16 +51,22 @@ export async function scoutMetrics(project, api = sonar) {
   };
 }
 export function verifiedGate(checks, revision, status) {
-  const check = checks.find(
-    (c) =>
-      c.head_sha === revision &&
-      c.app?.slug === 'sonarcloud' &&
-      c.status === 'completed' &&
-      /sonar/i.test(c.name),
-  );
-  if (!check) return 'pending';
-  if (status === 'ERROR' && check.conclusion === 'failure') return 'ERROR';
-  return status === 'OK' && check.conclusion === 'success' ? 'OK' : 'pending';
+  if (!Array.isArray(checks) || typeof revision !== 'string' || !revision.trim()) return 'pending';
+  const expected = status === 'OK' ? 'success' : status === 'ERROR' ? 'failure' : null;
+  if (!expected) return 'pending';
+  let found = false;
+  for (const check of checks) {
+    if (
+      check?.head_sha !== revision ||
+      check.app?.slug !== 'sonarcloud' ||
+      typeof check.name !== 'string' ||
+      !/sonar/i.test(check.name)
+    )
+      continue;
+    if (check.status !== 'completed' || check.conclusion !== expected) return 'pending';
+    found = true;
+  }
+  return found ? status : 'pending';
 }
 export function publisher(
   { repo, revision, base, project },
@@ -154,8 +160,7 @@ export function publisher(
     for (let n = 0; n < polls; n++) {
       if (n) await sleep(15000);
       const checks = await gh('/commits/' + sha + '/check-runs');
-      if (!checks.check_runs.some((c) => c.app?.slug === 'sonarcloud' && c.status === 'completed'))
-        continue;
+      if (!checks.check_runs.some((c) => c.app?.slug === 'sonarcloud' && c.status === 'completed')) continue;
       const status = await api('qualitygates/project_status', {
         projectKey: project,
         pullRequest: pr.number,
@@ -188,10 +193,7 @@ export function publisher(
               'mutation Mark($id: ID!) { markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}} }',
             variables: { id: pr.node_id },
           });
-          if (
-            response.errors ||
-            response.data?.markPullRequestReadyForReview?.pullRequest?.isDraft !== false
-          )
+          if (response.errors || response.data?.markPullRequestReadyForReview?.pullRequest?.isDraft !== false)
             throw Error('PR promotion not confirmed');
         }
         return { ...result, gate, ready: true };

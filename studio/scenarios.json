@@ -1,0 +1,860 @@
+{
+  "at": "2026-12-19T05:08:40.755Z",
+  "revision": "fdadc10",
+  "build": "1d572294fb4cc146b82b6d215fe8cfece40bb764d87dd5246aabb5b0ab18ceb1",
+  "results": [
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Overflow becomes null",
+      "reason": "A literal outside the numeric range cannot safely cross the JSON boundary.",
+      "input": "[1e999,true]",
+      "expected": "rejected",
+      "before": [
+        {
+          "args": [
+            null
+          ],
+          "expected": true
+        }
+      ],
+      "after": "rejected",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Nested overflow",
+      "reason": "A single invalid element changes an entire array-based test.",
+      "input": "[[0,1e999,2],false]",
+      "expected": "rejected",
+      "before": [
+        {
+          "args": [
+            [
+              0,
+              null,
+              2
+            ]
+          ],
+          "expected": false
+        }
+      ],
+      "after": "rejected",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Overflow in the expected result",
+      "reason": "Turning an infinite result into null can produce a misleading assertion.",
+      "input": "[5,1e999]",
+      "expected": "rejected",
+      "before": [
+        {
+          "args": [
+            5
+          ],
+          "expected": null
+        }
+      ],
+      "after": "rejected",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Signed zero",
+      "reason": "The test compiler would lose the sign of zero. Reject the case until sign-preserving transport exists.",
+      "input": "[-0,1]",
+      "expected": "rejected",
+      "before": [
+        {
+          "args": [
+            0
+          ],
+          "expected": 1
+        }
+      ],
+      "after": "rejected",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Integer loses precision",
+      "reason": "A large numeric job identifier rounds to a different identifier. Require a string or an exact integer.",
+      "input": "[{\"args\":[9007199254740993],\"expected\":1}]",
+      "expected": "rejected",
+      "before": [
+        {
+          "args": [
+            9007199254740992
+          ],
+          "expected": 1
+        }
+      ],
+      "after": "rejected",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Largest safe integer",
+      "reason": "Rejecting every large identifier would discard an exactly representable boundary.",
+      "input": "[9007199254740991,true]",
+      "expected": [
+        {
+          "args": [
+            9007199254740991
+          ],
+          "expected": true
+        }
+      ],
+      "before": [
+        {
+          "args": [
+            9007199254740991
+          ],
+          "expected": true
+        }
+      ],
+      "after": [
+        {
+          "args": [
+            9007199254740991
+          ],
+          "expected": true
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Zero and false",
+      "reason": "Both values are legitimate data despite being falsy.",
+      "input": "[0,false]",
+      "expected": [
+        {
+          "args": [
+            0
+          ],
+          "expected": false
+        }
+      ],
+      "before": [
+        {
+          "args": [
+            0
+          ],
+          "expected": false
+        }
+      ],
+      "after": [
+        {
+          "args": [
+            0
+          ],
+          "expected": false
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Nested structured null",
+      "reason": "An intentional null is different from numeric overflow.",
+      "input": "[{\"args\":[[0,null]],\"expected\":null}]",
+      "expected": [
+        {
+          "args": [
+            [
+              0,
+              null
+            ]
+          ],
+          "expected": null
+        }
+      ],
+      "before": [
+        {
+          "args": [
+            [
+              0,
+              null
+            ]
+          ],
+          "expected": null
+        }
+      ],
+      "after": [
+        {
+          "args": [
+            [
+              0,
+              null
+            ]
+          ],
+          "expected": null
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Structured overflow",
+      "reason": "Both structured and positional formats must follow the same rule.",
+      "input": "[{\"args\":[1e999],\"expected\":true}]",
+      "expected": "rejected",
+      "before": "rejected",
+      "after": "rejected",
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/designer.mjs",
+      "group": "Test data",
+      "name": "Probability endpoints",
+      "reason": "An array result is legitimate for probability zero.",
+      "input": "[0,[1,0]]",
+      "expected": [
+        {
+          "args": [
+            0
+          ],
+          "expected": [
+            1,
+            0
+          ]
+        }
+      ],
+      "before": [
+        {
+          "args": [
+            0
+          ],
+          "expected": [
+            1,
+            0
+          ]
+        }
+      ],
+      "after": [
+        {
+          "args": [
+            0
+          ],
+          "expected": [
+            1,
+            0
+          ]
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Passing check followed by a rerun",
+      "reason": "The first check is green while the same head is being checked again. Wait for agreement.",
+      "input": {
+        "checks": [
+          "success",
+          "running"
+        ],
+        "status": "OK"
+      },
+      "expected": "pending",
+      "before": "OK",
+      "after": "pending",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Rerun listed first",
+      "reason": "The API can reorder checks. The decision must be independent of response order.",
+      "input": {
+        "checks": [
+          "running",
+          "success"
+        ],
+        "status": "OK"
+      },
+      "expected": "pending",
+      "before": "OK",
+      "after": "pending",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Conflicting conclusions",
+      "reason": "One success and one failure cannot establish a safe promotion.",
+      "input": {
+        "checks": [
+          "success",
+          "failure"
+        ],
+        "status": "OK"
+      },
+      "expected": "pending",
+      "before": "OK",
+      "after": "pending",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Conflicting results reversed",
+      "reason": "Reversing a conflicting list still leaves the decision unresolved.",
+      "input": {
+        "checks": [
+          "failure",
+          "success"
+        ],
+        "status": "OK"
+      },
+      "expected": "pending",
+      "before": "pending",
+      "after": "pending",
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Cancelled after a green check",
+      "reason": "A cancelled rerun does not prove a fresh pass.",
+      "input": {
+        "checks": [
+          "success",
+          "cancelled"
+        ],
+        "status": "OK"
+      },
+      "expected": "pending",
+      "before": "OK",
+      "after": "pending",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "All checks agree",
+      "reason": "Two independent completed successes on the same head agree with the project gate.",
+      "input": {
+        "checks": [
+          "success",
+          "success"
+        ],
+        "status": "OK"
+      },
+      "expected": "OK",
+      "before": "OK",
+      "after": "OK",
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Prior commit failed",
+      "reason": "A failure from an old commit cannot veto a matching current success.",
+      "input": {
+        "checks": [
+          "old",
+          "success"
+        ],
+        "status": "OK"
+      },
+      "expected": "OK",
+      "before": "OK",
+      "after": "OK",
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Failure with pending analysis",
+      "reason": "Do not trigger a revision while results for that head disagree.",
+      "input": {
+        "checks": [
+          "failure",
+          "running"
+        ],
+        "status": "ERROR"
+      },
+      "expected": "pending",
+      "before": "ERROR",
+      "after": "pending",
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "Confirmed failure",
+      "reason": "A completed failure and red gate should trigger feedback.",
+      "input": {
+        "checks": [
+          "failure"
+        ],
+        "status": "ERROR"
+      },
+      "expected": "ERROR",
+      "before": "ERROR",
+      "after": "ERROR",
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "src/remote.mjs",
+      "group": "PR gate",
+      "name": "No current result",
+      "reason": "An unrelated app and an old check do not establish a current gate.",
+      "input": {
+        "checks": [
+          "other",
+          "old"
+        ],
+        "status": "OK"
+      },
+      "expected": "pending",
+      "before": "pending",
+      "after": "pending",
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Late progress update",
+      "reason": "A running event arrives after the completion for the same attempt.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 2,
+          "state": "running"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 2,
+          "state": "running"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Previous attempt arrived late",
+      "reason": "A failed first attempt arrives after a retry has started at sequence one.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "failed"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "failed"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        }
+      ],
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Duplicate delivery",
+      "reason": "Identical webhooks should be idempotent.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 2,
+          "state": "running"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Conflicting terminal events",
+      "reason": "The same attempt and sequence report success and failure. A redelivery cannot erase the conflict.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "failed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "conflict"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "conflict"
+        }
+      ],
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Later evidence resolves conflict",
+      "reason": "A higher sequence supersedes the conflicting events.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "failed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 4,
+          "state": "passed"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 4,
+          "state": "passed"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 4,
+          "state": "passed"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 4,
+          "state": "passed"
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Concurrent jobs",
+      "reason": "Ignore stale updates per job, even when another job completes between them.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "lint",
+          "attempt": 1,
+          "seq": 1,
+          "state": "passed"
+        },
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 2,
+          "state": "running"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "lint",
+          "attempt": 1,
+          "seq": 1,
+          "state": "passed"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 2,
+          "state": "running"
+        },
+        {
+          "job": "lint",
+          "attempt": 1,
+          "seq": 1,
+          "state": "passed"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "lint",
+          "attempt": 1,
+          "seq": 1,
+          "state": "passed"
+        }
+      ],
+      "wasCorrect": false,
+      "correct": true,
+      "outcome": "Fixed"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Retry resets sequence",
+      "reason": "Attempt number takes precedence over sequence number.",
+      "input": [
+        {
+          "job": "build",
+          "attempt": 1,
+          "seq": 3,
+          "state": "passed"
+        },
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        }
+      ],
+      "expected": [
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        }
+      ],
+      "before": [
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        }
+      ],
+      "after": [
+        {
+          "job": "build",
+          "attempt": 2,
+          "seq": 1,
+          "state": "queued"
+        }
+      ],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    },
+    {
+      "file": "scenarios/job-stream.mjs",
+      "group": "CI replay",
+      "name": "Empty batch",
+      "reason": "An idle poll produces no job records.",
+      "input": [],
+      "expected": [],
+      "before": [],
+      "after": [],
+      "wasCorrect": true,
+      "correct": true,
+      "outcome": "Unchanged"
+    }
+  ],
+  "steps": [
+    "input",
+    "scout",
+    "gremlin",
+    "author",
+    "judge",
+    "reporter",
+    "final"
+  ]
+}

@@ -31,3 +31,15 @@ Use `tirion sessions show SESSION_ID` under the original local profile. Review e
 - A 104-file local trial ended after 2h 00m 38s. Fourteen Tirion responses exhausted the output budget and Stryker omitted two files with zero mutants from its JSON file map. The retry path now uses a compact single-mutation prompt. Codex added targeted probes, a check against Stryker's instrumentation and dry-run logs, and regression tests. Only measured time from a fresh run is usable as uninterrupted evidence.
 - Each target uses an isolated Git checkout. The [overnight excerpt](runs/overnight-evidence.log) records more than seven hours of the local Omega workflow. The benchmark patch stayed local. GitHub Actions checks the Gremlin Crew repository on each push to main.
 - Codex added the [Studio entry](omega.workflow.mjs) after the overnight shift started. It uses the same five roles for a separate single-file run. The overnight excerpt comes from the CLI.
+
+## Studio file inspection
+
+Tirion Build with an OpenAI ChatGPT profile (GPT-6.3 Astra) wrote the native controls and auto-fit behavior in studio/view/native.js and the file inspector and styles in studio/view/inspector.js and inspector.css. The corresponding local sessions are sess_e3d38f19362a2a11 and sess_0ceaca878491ba74. The first full inspector generation exceeded the requested output budget. The successful retry used a larger budget.
+
+OpenAI Codex specified the interface, integrated the generated code, wrote the launcher, report projection, local import and export, Studio receipt rendering, layout adjustments and regression tests, and verified the result in a browser. These changes follow the earlier overnight excerpt. The OpenAI Studio check, local overnight CLI run and fixed recovery fixture are separate evidence.
+
+## Edge case comparison
+
+Tirion Build with OpenAI wrote the proposal decoder and check aggregation fixes in `sess_7cba64ea6b4b85d5`, the illustrative CI job replay in `sess_ab3bca1559fc2586` and the comparison screen in `sess_7abbfb9bbc04da74`. Codex wrote the cases, Omega replay harness and tests, integrated the comparison screen, and adapted the [layout](studio/README.md#layout) using Unslop.
+
+The [saved replay](studio/scenarios.json) compares 20 project cases with commit `fdadc10` and eight illustrative CI cases with a deliberately order-sensitive implementation. Fourteen mismatches became passes and all fourteen controls stayed correct. The gate tests use simulated evidence. The replay does not establish a live SonarQube decision on a target pull request.

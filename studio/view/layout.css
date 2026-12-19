@@ -1,0 +1,608 @@
+/* Gremlin Crew for the Omega Studio 1.5.0 workspace. */
+.workspace-main:has(> .gc-omega-bar) {
+  position: relative;
+  padding-top: 44px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.workspace-main > .gc-omega-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 44px;
+  min-height: 44px;
+  z-index: 4;
+  padding: 0 20px;
+  background: var(--surface);
+}
+.workspace-main:has(> .gc-omega-narrow) {
+  padding-top: 78px;
+}
+.workspace-main > .gc-omega-narrow {
+  height: 78px;
+  padding: 5px 10px;
+}
+.gc-omega-bar .gc-omega-roles {
+  justify-content: flex-end;
+  gap: 4px;
+}
+.gc-omega-bar .gc-omega-roles button {
+  font-weight: 550;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.gc-omega-bar .gc-omega-roles button + button::before {
+  content: '›';
+  color: var(--muted);
+  margin-right: 10px;
+}
+.gc-omega-bar .gc-omega-primary {
+  background: #6348df !important;
+  color: white !important;
+  border: none !important;
+}
+.gc-omega-bar .gc-omega-mark {
+  font-size: 18px;
+  color: #7952ef;
+}
+.workspace-main:has(.gc-omega-bar) .composer:has(.gc-omega-input) {
+  margin: 0 20px 14px;
+  width: calc(100% - 40px);
+  overflow: auto;
+  height: auto;
+  max-height: 52vh;
+}
+.workspace-main .composer:has(.gc-omega-input) .composer-box {
+  padding: 9px 12px;
+  gap: 5px;
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+}
+.workspace-main .composer:has(.gc-omega-input) .composer-box-field {
+  flex: 0 0 auto;
+  position: relative;
+}
+.workspace-main .composer:has(.gc-omega-input) .composer-status:empty {
+  min-height: 0;
+  display: none;
+}
+.workspace-main .composer:has(.gc-omega-input) .composer-status {
+  min-height: 0;
+}
+.workspace-main .composer .gc-omega-toggle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  margin: 0;
+  height: 21px;
+  border-radius: 5px;
+}
+.workspace-main .composer .gc-omega-input:not(.gc-omega-expanded) {
+  height: 42px !important;
+  min-height: 40px !important;
+  max-height: 90px !important;
+}
+.workspace-main .composer:has(.gc-omega-input) .composer-box-foot {
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.workspace-main .composer:has(.gc-omega-input) .composer-box-foot .button {
+  height: 32px;
+  min-height: 30px;
+}
+.workspace-main .composer:has(.gc-omega-input:not(.gc-omega-expanded)) .composer-hint,
+.workspace-main .composer:has(.gc-omega-input:not(.gc-omega-expanded)) .composer-note:not([role]) {
+  display: none;
+}
+.workspace-main:has(.gc-omega-bar) .story-empty {
+  margin: 2vh auto 8px;
+  align-items: stretch;
+  text-align: left;
+  gap: 6px;
+}
+.workspace-main:has(.gc-omega-bar) .story-scroll:has(.story-empty) {
+  padding: 14px 24px;
+}
+.workspace-main:has(.gc-omega-bar) .story-empty-title {
+  font-size: 24px;
+  letter-spacing: -0.6px;
+  margin: 0;
+}
+.workspace-main:has(.gc-omega-bar) .story-empty p {
+  margin: 0;
+}
+.gc-sample {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 10px;
+  background: var(--surface);
+  text-align: left;
+  color: var(--fg);
+  font-size: 13px;
+}
+.gc-sample h2 {
+  font: 600 14px system-ui;
+  margin: 0;
+}
+.gc-sample header,
+.gc-sample footer {
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.gc-sample pre {
+  margin: 0;
+  padding: 14px 15px;
+  line-height: 1.7;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #171b2d;
+  color: #e5eaff;
+}
+.gc-sample .gc-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+.gc-sample button {
+  background: transparent;
+  color: var(--accent, #6045dc);
+  border: 0;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px;
+}
+.gc-sample footer {
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace-main:has(.gc-omega-bar) .bp-bar {
+  min-height: 30px;
+  padding: 4px 16px;
+  gap: 2px;
+}
+@media (max-width: 950px) {
+  .gc-omega-bar .gc-omega-roles button {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  .gc-omega-bar .gc-omega-roles button + button::before {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .workspace-main > .gc-omega-bar button.gc-omega-role {
+    font-size: clamp(9px, 2.55vw, 12px);
+    padding: 0 2px;
+  }
+  .workspace-main .gc-omega-bar .gc-omega-roles {
+    gap: 1px;
+    justify-content: space-between;
+  }
+  .workspace-main .composer:has(.gc-omega-input) {
+    margin: 0 10px 10px;
+    width: calc(100% - 20px);
+  }
+}
+.gc-inspector-shell {
+  box-sizing: border-box;
+  inset: 0;
+  margin: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  border: 0;
+  padding: 0;
+  background: white;
+  overflow: hidden;
+}
+.gc-inspector-shell[open] {
+  display: flex;
+  flex-direction: column;
+}
+.gc-shadow-host {
+  height: 0;
+  flex: 1;
+  min-width: 0;
+}
+.gc-local-tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 20px;
+  font: 12px system-ui;
+  color: #47536c;
+  background: #f4f6fc;
+  border-top: 1px solid #dde2f0;
+}
+.gc-local-tools button {
+  font: 600 12px system-ui;
+  border-radius: 6px;
+  background: white;
+  border: 1px solid #d7ddeb;
+  padding: 5px 12px;
+  color: #4938b5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .gc-local-tools {
+    font-size: 10px;
+    padding: 5px 8px;
+    gap: 5px;
+  }
+  .gc-local-tools button {
+    padding: 5px;
+  }
+}
+
+.workspace-main:has(.gc-omega-bar)
+  .react-flow__viewport:is([style*='scale(0.4'], [style*='scale(0.5'], [style*='scale(0.6'])
+  .map-card {
+  scale: 1.48;
+  transform-origin: 50% 50%;
+}
+.workspace-main:has(.gc-omega-bar) .react-flow__viewport[style*='scale(0.7'] .map-card {
+  scale: 1.22;
+  transform-origin: 50% 50%;
+}
+.workspace-main:has(.gc-omega-bar) .node-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.gc-shadow-host {
+  overflow: hidden;
+}
+
+@media (max-width: 700px) {
+  .workspace-main .composer:has(.gc-omega-input) .gc-omega-toggle {
+    min-height: 22px !important;
+    height: 22px !important;
+    top: -4px;
+    margin: 0;
+  }
+  .workspace-main .composer:has(.gc-omega-input) .composer-box-foot :is(button, select) {
+    min-height: 30px;
+    height: 30px;
+  }
+  .workspace-main .composer:has(.gc-omega-input) .composer-box-foot {
+    gap: 2px 7px;
+  }
+  .workspace-main .composer:has(.gc-omega-input) .composer-box {
+    gap: 3px;
+  }
+  .workspace-main .composer:has(.gc-omega-input) .composer-box-foot :is(.button, .text-button, .link-button) {
+    font-size: 12px;
+  }
+  .workspace-main:has(.gc-omega-bar) .story-scroll:has(.story-empty) {
+    padding: 8px 14px;
+  }
+  .workspace-main:has(.gc-omega-bar) .story-empty {
+    margin-top: 5px;
+  }
+  .gc-sample pre {
+    font-size: 11px;
+    padding: 9px;
+    line-height: 1.5;
+  }
+}
+
+.workspace-main .gc-raw-hidden {
+  display: none !important;
+}
+/* A single completed run repeats its totals, raw answer and workflow name.
+   Leave the timeline untouched when raw data is open or another turn appears. */
+.workspace-main .story-scroll:has(.gc-raw-hidden + .gc-receipt):not(:has(.turn ~ .turn)) {
+  padding: 12px 20px;
+  & .story-totals,
+  & .turn-run-started,
+  & .answer-who,
+  & .story-end:empty {
+    display: none;
+  }
+  & .turn {
+    margin-bottom: 0;
+    gap: 8px;
+  }
+  & .turn-head {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  & .turn-started-by,
+  & .turn-label {
+    margin: 0;
+  }
+  & .gc-receipt {
+    margin: 0;
+  }
+  & .gc-receipt pre {
+    padding: 10px 16px;
+    font:
+      13px/19px Consolas,
+      monospace;
+  }
+  & .steps-head {
+    min-height: 32px;
+    padding: 4px 12px;
+  }
+  & .run-line {
+    font-size: 12px;
+  }
+}
+@media (min-width: 1080px) {
+  .workspace-main .composer:has(.gc-omega-input:not(.gc-omega-expanded)) {
+    & .composer-box-field {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 12px;
+      align-items: center;
+    }
+    & .composer-box-field .gc-omega-toggle {
+      position: static;
+      height: 28px;
+    }
+    & .composer-raw-label {
+      margin: 0;
+    }
+    & .gc-omega-input {
+      min-height: 36px !important;
+      height: 36px !important;
+      padding: 6px 10px;
+    }
+    & .composer-box-foot {
+      gap: 4px 8px;
+    }
+    & .composer-box-foot :is(.preset-label, .preset-select, .text-button, .link-button) {
+      font-size: 12px;
+    }
+  }
+}
+@media (max-height: 735px) {
+  .workspace-main .story-scroll:has(.gc-raw-hidden + .gc-receipt):not(:has(.turn ~ .turn)) {
+    padding-block: 8px;
+    & .turn {
+      gap: 6px;
+    }
+  }
+  .workspace-main .story-scroll:has(.gc-raw-hidden + .gc-receipt):not(:has(.turn ~ .turn)) .gc-receipt {
+    & header,
+    & footer,
+    & .gc-numbers {
+      padding: 5px 14px;
+    }
+    & pre {
+      padding: 8px 14px;
+      line-height: 18px;
+    }
+  }
+}
+@media (min-width: 1080px) and (max-width: 1350px) {
+  .workspace-main .composer:has(.gc-omega-input:not(.gc-omega-expanded)) .composer-box-foot .link-button {
+    max-width: 124px;
+    height: auto;
+    white-space: normal;
+    line-height: 14px;
+    text-align: left;
+  }
+}
+.gc-receipt {
+  margin: 6px 0 12px;
+  box-shadow: 0 3px 12px #28386109;
+}
+.gc-receipt .gc-verdict {
+  padding: 3px 10px;
+  background: #ffefcb;
+  color: #734100;
+  border-radius: 30px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+.gc-receipt .gc-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 10px 14px;
+  background: var(--bg);
+  border-block: 1px solid var(--border);
+}
+.gc-receipt .gc-numbers div {
+  display: grid;
+  gap: 2px;
+}
+.gc-receipt .gc-numbers span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.gc-receipt .gc-numbers strong {
+  font: 600 17px/1.4 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.gc-receipt .gc-reason {
+  font-size: 12px;
+  margin: 0;
+  padding: 10px 14px;
+}
+.gc-receipt pre {
+  font-size: 12px;
+  line-height: 1.55;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.gc-receipt footer {
+  padding-block: 6px;
+}
+@media (max-width: 500px) {
+  .gc-receipt .gc-numbers {
+    gap: 10px;
+  }
+  .gc-receipt .gc-numbers strong {
+    font-size: 14px;
+  }
+}
+
+.workspace-main:has(.gc-receipt) .story-scroll {
+  padding: 8px 20px 4px;
+}
+.workspace-main:has(.gc-receipt) .gc-receipt {
+  margin: 4px 0 6px;
+}
+.workspace-main:has(.gc-receipt) .gc-receipt header {
+  padding-block: 7px;
+}
+.workspace-main:has(.gc-receipt) .gc-receipt pre {
+  font-size: 12px;
+  line-height: 1.45;
+  padding-block: 9px;
+}
+.workspace-main:has(.gc-receipt) .gc-receipt .gc-numbers {
+  padding-block: 7px;
+}
+.workspace-main:has(.gc-receipt) .gc-receipt .gc-reason {
+  padding-block: 5px;
+}
+.workspace-main:has(.gc-receipt)
+  .composer:not(:focus-within):has(.gc-omega-input:not(.gc-omega-expanded))
+  .composer-box {
+  padding-block: 5px;
+  gap: 2px;
+}
+@media (max-width: 700px) {
+  .workspace-main:has(.gc-omega-bar) .node-name {
+    font-size: 18px;
+  }
+}
+
+/* Neutral Studio controls. Preserve Omega's native pane navigation, resize and focus. */
+.workspace-main:has(.gc-omega-bar) {
+  --primary: #00675d;
+  --focus: #08766c;
+  --accent: #00675d;
+  --brand: #00675d;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-main .gc-omega-bar .gc-omega-primary {
+  background: #00675d !important;
+  color: white !important;
+}
+.workspace-main .gc-omega-bar .gc-omega-mark,
+.workspace-main .gc-omega-bar .gc-omega-role[aria-pressed='true'],
+.workspace-main .gc-sample button {
+  color: #00675d;
+}
+.workspace-main .gc-omega-bar .gc-omega-role[aria-pressed='true'] {
+  background: #e6f3ef;
+  border-color: transparent;
+}
+.workspace-main .gc-omega-actions {
+  gap: 8px;
+}
+.workspace-main .gc-omega-bar .gc-omega-button {
+  height: 32px;
+  min-height: 28px;
+  border-radius: 6px;
+  font-size: 13px;
+  letter-spacing: normal;
+}
+.workspace-main:has(.gc-omega-bar) .composer-box {
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  box-shadow: none;
+}
+.workspace-main:has(.gc-omega-bar) .composer-box:focus-within {
+  border-color: #367c72;
+  box-shadow: none;
+}
+.workspace-main:has(.gc-omega-bar) .composer input,
+.workspace-main:has(.gc-omega-bar) .composer textarea {
+  border-radius: 4px;
+}
+.workspace-main .gc-sample {
+  border-radius: 8px;
+  box-shadow: none;
+}
+.workspace-main .gc-sample pre {
+  background: #191e23;
+  color: #edf1f2;
+}
+.workspace-main .story-empty .gc-sample pre {
+  font-size: 14px;
+  line-height: 24px;
+  padding: 16px;
+}
+.workspace-main .gc-sample header,
+.workspace-main .gc-sample footer {
+  padding: 8px 16px;
+}
+.workspace-main .gc-sample .gc-verdict {
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.workspace-main .gc-receipt .gc-numbers {
+  padding: 8px 16px;
+}
+.workspace-main .gc-receipt .gc-numbers span {
+  font-size: 12px;
+}
+.workspace-main .gc-receipt .gc-reason {
+  padding: 4px 16px;
+}
+.workspace-main .story-empty-title {
+  letter-spacing: 0;
+}
+.gc-local-tools {
+  background: #f8faf9;
+  color: #545e5a;
+  border-color: #dce1df;
+  padding: 4px 16px;
+}
+.gc-local-tools button {
+  color: #00675d;
+  border-color: #cdd8d4;
+  padding: 4px 12px;
+  line-height: 16px;
+}
+@media (max-width: 1100px) {
+  .workspace-main .gc-omega-bar .gc-omega-role {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .workspace-main .gc-omega-bar .gc-omega-role + .gc-omega-role::before {
+    margin-right: 4px;
+  }
+}
+@media (max-width: 850px) {
+  .workspace-main .gc-omega-bar .gc-omega-role {
+    padding: 0 2px;
+    font-size: clamp(10px, 2.9vw, 12px);
+  }
+  .workspace-main .gc-omega-bar .gc-omega-actions {
+    gap: 4px;
+  }
+  .workspace-main .gc-omega-bar .gc-omega-actions button {
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .workspace-main .gc-omega-mark {
+    display: none;
+  }
+  .workspace-main .story-empty .gc-sample pre {
+    padding: 8px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .workspace-main .gc-omega-bar .gc-omega-role[aria-pressed='true'] {
+    color: #005448;
+  }
+}
