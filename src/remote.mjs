@@ -72,10 +72,15 @@ export async function scoutMetrics(project, api = sonar, revision) {
 
 function sonarCheck(check, revision) {
   return (
+    typeof revision === 'string' &&
+    revision.length > 0 &&
     check?.head_sha === revision &&
-    check.app?.slug === 'sonarcloud' &&
+    check.app?.id === 12526 &&
+    check.app?.owner?.login === 'SonarSource' &&
+    (check.app?.slug === 'sonarqubecloud' || check.app?.slug === 'sonarcloud') &&
     typeof check.name === 'string' &&
-    /sonar/i.test(check.name)
+    /sonar/i.test(check.name) &&
+    /analysis/i.test(check.name)
   );
 }
 

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { publisher, recheck, scoutMetrics, verifiedGate } from '../src/remote.mjs';
 const check = {
   head_sha: 'head',
-  app: { slug: 'sonarcloud' },
+  app: { id: 12526, owner: { login: 'SonarSource' }, slug: 'sonarcloud' },
   name: 'SonarQube Cloud Code Analysis',
   status: 'completed',
   conclusion: 'success',
@@ -20,6 +20,26 @@ test('Only the SonarCloud app on the exact head and its matching gate can pass',
     assert.equal(verifiedGate([{ ...check, ...change }], 'head', 'OK'), 'pending');
   }
   assert.equal(verifiedGate([check], 'head', 'ERROR'), 'pending');
+});
+test('The current SonarQube Cloud app identity matches a real analysis on the pinned head', () => {
+  const current = {
+    ...check,
+    name: 'SonarCloud Code Analysis',
+    app: { ...check.app, slug: 'sonarqubecloud' },
+  };
+  assert.equal(verifiedGate([current], 'head', 'OK'), 'OK');
+  assert.equal(verifiedGate([{ ...current, conclusion: 'failure' }], 'head', 'ERROR'), 'ERROR');
+  for (const change of [
+    { app: { ...current.app, id: 555 } },
+    { app: { ...current.app, owner: { login: 'unrelated' } } },
+    { app: { ...current.app, slug: 'anotherapp' } },
+    { app: { slug: 'sonarqubecloud' } },
+    { app: { slug: 'sonarcloud' } },
+    { name: 'SonarQube gate' },
+    { head_sha: 'other' },
+    { app: null },
+  ])
+    assert.equal(verifiedGate([{ ...current, ...change }], 'head', 'OK'), 'pending');
 });
 test('Scout paginates and preserves missing coverage', async () => {
   const result = await scoutMetrics('demo', async (route, { p }) =>

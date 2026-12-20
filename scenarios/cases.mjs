@@ -186,7 +186,7 @@ function asCheck(kind) {
   return {
     head_sha: kind === 'old' ? 'previous' : 'current',
     name: 'SonarQube Cloud Code Analysis',
-    app: { slug: kind === 'other' ? 'unrelated' : 'sonarcloud' },
+    app: { id: 12526, owner: { login: 'SonarSource' }, slug: kind === 'other' ? 'unrelated' : 'sonarcloud' },
     status: kind === 'running' ? 'in_progress' : 'completed',
     conclusion: kind === 'running' ? null : kind === 'other' ? 'success' : kind === 'old' ? 'failure' : kind,
   };
