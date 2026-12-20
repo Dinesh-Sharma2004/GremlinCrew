@@ -1,0 +1,48 @@
+name: Pinned benchmark PR 1
+
+on:
+  push:
+    branches:
+      - verify/statistics-pr-1
+
+permissions:
+  contents: read
+
+jobs:
+  sonarqube:
+    if: github.repository == 'Dinesh-Sharma2004/GremlinCrew'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Dinesh-Sharma2004/simple-statistics
+          ref: 9fefda215ddf08b822e1af2b49b8e579998cf573
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify pinned revision and changed paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "9fefda215ddf08b822e1af2b49b8e579998cf573"
+          test "$(git rev-parse 'HEAD^{tree}')" = "3f5fcf41782e75f09ae24500885bc268f40eaa03"
+          test "$(git rev-parse origin/main)" = "cc130a5adac67d13fe775d98739b6692aaee379a"
+          test "$(git diff --name-only origin/main HEAD)" = "test/gremlin-logit-47569b.test.js"
+
+      - name: SonarQube check
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >-
+            -Dsonar.organization=dinesh-sharma2004
+            -Dsonar.projectKey=Dinesh-Sharma2004_simple-statistics
+            -Dsonar.sources=src,index.js
+            -Dsonar.tests=test
+            -Dsonar.scm.revision=9fefda215ddf08b822e1af2b49b8e579998cf573
+            -Dsonar.pullrequest.key=1
+            -Dsonar.pullrequest.branch=gremlin/logit-probability-boundaries
+            -Dsonar.pullrequest.base=main
+            -Dsonar.qualitygate.wait=true
