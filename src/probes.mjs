@@ -6,6 +6,7 @@ import { invoke } from './process.mjs';
 import { survived } from './gremlin.mjs';
 import { invalidProposal } from './retry.mjs';
 import { save } from './journal.mjs';
+import { acceptsArguments } from './contract.mjs';
 import { checkedJSON, validException } from './author.mjs';
 
 const runner = fileURLToPath(new URL('./check-case.mjs', import.meta.url));
@@ -105,6 +106,7 @@ function originalFailure(status) {
 
 function prepare(context, entry, characterize) {
   const { scratch, work, original, source } = context;
+  if (!acceptsArguments(source, entry?.args)) return 'arguments conflict with documented parameter types';
   const input = candidate(entry, characterize, source);
   if (characterize || input.throws) {
     const result = isolated(scratch, work, original, input, true);
@@ -211,7 +213,7 @@ async function investigate(options, mutation, index) {
 export async function explore(options) {
   const { before, deadline, now = Date.now } = options;
   if (!options.probe)
-    return { cases: [], probes: [], error: 'Default export is not a callable test subject' };
+    return { cases: [], probes: [], error: 'Default export is not a callable synchronous test subject' };
   const survivors = before.filter(survived);
   const probes = [];
   const unique = new Map();

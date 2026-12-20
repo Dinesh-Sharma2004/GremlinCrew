@@ -40,3 +40,29 @@ Tirion proposed both cases. Their isolated probes distinguished the changed func
 In a separate [local Omega run](runs/verification-evidence.log) on the pinned benchmark, Tirion Build proposed two accepted cases for `src/gamma.js`. The negative half input exercised the reflection formula. Its reference value differed from the implementation by about 5.53e-13. Strict equality rejected the case in the earlier pilot. The bounded comparison accepted that difference and caught two mutations on line 56. An extreme negative input caught another change on line 36. This second test depends on floating-point underflow and deserves review for portability.
 
 The 382 tests passed in each of three runs. Stryker detected 58 of 62 mutations, up from 55, with no lost detections. The generated patch stayed local. This focused run lasted about six minutes and did not use a target SonarQube gate. Use the separate overnight evidence to assess duration.
+
+## December 20 benchmark investigation
+
+The pinned simple-statistics revision was cc130a5adac67d13fe775d98739b6692aaee379a. The [benchmark project](https://sonarcloud.io/dashboard?id=Dinesh-Sharma2004_simple-statistics) supplied 31 issues and no coverage measurements. Scout prioritized three files containing 17 of those findings. A finding identifies a place to investigate. It does not establish that a mutation is a real defect.
+
+### Why the first three files were inconclusive
+
+In a disposable checkout we applied each of the 28 timed-out Stryker replacements separately, checked the original tests and restored the source. A five-second full-suite replay produced 26 timeouts and two abnormal exits. A second replay limited each case to its matching test file, 3.5 seconds and a 192 MB JavaScript heap. The original and restored suites passed.
+
+| File | Focused failures | Timed out | Heap limit | What to inspect |
+| --- | ---: | ---: | ---: | --- |
+| gammaln.js | 5 | 1 | 0 | Reversing the loop increment on line 40 prevents progress. The focused suite caught changes to coefficients or arithmetic on lines 3, 4, 35, 44 and 47. |
+| permutation_test.js | 0 | 4 | 0 | Reversing increments on lines 63, 81, 87 and 94 moves away from each loop's stopping condition. |
+| quickselect.js | 4 | 12 | 2 | Partition updates and pivot comparisons can prevent progress. The variants on lines 50 and 52 exhausted the heap. |
+
+All three baselines remain inconclusive. No focused failure, timeout or memory limit earned full-suite mutation credit. Future reports identify the affected lines and statuses. Run potentially nonterminating mutants only with resource limits in a disposable environment.
+
+### Test-only pull request
+
+The existing logit tests exercised a negative input and a midpoint. They missed the exact endpoints of the open interval (0, 1). Omega and Tirion proposed p = 0 and p = 1, which must throw. A follow-up Tirion Build session added two valid values just inside the endpoints, where results must be finite with opposite signs. The isolated [PR commit](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1/commits/9fefda215ddf08b822e1af2b49b8e579998cf573) changed one test file. Each of three runs passed 383 tests. Stryker detected 14 of 14 mutations, up from 10. Two changed comparison operators, one disabled the upper guard and one removed the error message.
+
+The draft was manually marked ready to request analysis. [PR #1](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1) stays unmerged. A ready label alone provides no evidence of SonarQube approval.
+
+### Separate recovery recording
+
+During the recorded dispatch fixture on December 20 at 08:09 UTC, the recovery script terminated its own worker after the third suite pass. Omega resumed at Judge, reused the staging step and all three suite passes, ran the mutation retest and produced one receipt. The verifier counted four reuses and zero repeated completed steps. This fixture used a fixed case. The [eight-hour unattended evidence](runs/public-night-02/report.json) is a separate shift on December 18 and 19.

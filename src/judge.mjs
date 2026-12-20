@@ -1,3 +1,4 @@
+import { onlyMessageChanges } from './contract.mjs';
 import { survived } from './gremlin.mjs';
 import { git } from './process.mjs';
 import { readFileSync, lstatSync } from 'node:fs';
@@ -28,6 +29,10 @@ export function judge(before, after, passes, clean) {
       'Inconclusive mutation result, including timeout or build failure',
     ],
     [!killed.some((k) => results.get(k.key) !== 'Killed'), 'Lost a previously detected mutation'],
+    [
+      !onlyMessageChanges(before, gains),
+      'Only string literals changed. Review the message contract manually',
+    ],
     [gains.length > 0 && newScore > oldScore, 'No additional mutants killed. Review for equivalent behavior'],
   ];
   const reason = checks.find(([ok]) => !ok)?.[1] ?? null;

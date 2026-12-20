@@ -52,12 +52,15 @@ In the [separate live review](EVIDENCE.md), Omega called Tirion to propose the p
 
 ## Change set 2
 
-Tool: <fill in>
-Sessions: <fill in>
-
 Tirion Build used an OpenAI provider for the shift CLI and configuration tests, recovery and gate handling, the scheduler, reporting, verification, observation and input validation. One generation exceeded its output limit. A subsequent request returned the validation module and tests. The separate OpenAI assistant split the generated work into changes, reviewed and integrated the code, added tests, produced the documentation and ran the checks.
 
 The [filtered event stream](runs/public-night-02/report.json) preserves the 4,891 original timestamps, stage names and public outcomes from the earlier local shift. File names were checked against the pinned public Git tree. The verifier returned the same duration, longest gap, repeat and reuse counts on both copies. Use `npm run verify-log -- public-night-02` to reproduce the check. This shift predates change set 2. The recovery fixture and simulated PR feedback tests are separate runs.
 
 ## Reliability fixes
 Tirion Build used the ChatGPT profile with GPT-6 Sol for the evidence verifier (session sess_30a4cb33fe6e68ef), provider error classification (sess_78be2ef6d26772c2) and numeric comparison rules (sess_a7c553352f17041b). The standalone assistant reviewed and revised those drafts, integrated them into probes, generated tests and shift handling, and added regression tests, scheduler expiration handling and target revision checks. The public overnight evidence predates these changes.
+
+## Reviewing the December 20 shift
+
+Tirion Build with the OpenAI provider drafted the parameter checks in sessions sess_9355ebfc7f9a6348 and sess_c498a9dd4468f856, the exclusive checkout lock in sess_0ef6e1776f2499da and the numeric regression tests in sess_3ccb597380931b43. The independent assistant integrated the drafts, simplified annotation parsing, added process and failure tests, and reviewed the generated cases against the documented input types. This shift started on ae1b12a before those changes. The new checks apply on subsequent launches.
+
+For [the test-only pull request](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1), the running Omega job supplied the two endpoint cases through Tirion. Tirion Build refined their test descriptions in sess_850649dd5d9826f0 and added valid values just inside the boundaries in sess_5be558d980d8df91. Publication was a supervised demonstration. The assistant verified the patch separately and marked the draft ready at the owner's request to trigger analysis. This manual action is independent of the automatic gate decision.

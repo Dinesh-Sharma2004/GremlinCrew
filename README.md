@@ -122,6 +122,12 @@ With `--characterize`, Tirion chooses inputs only. A child observes the original
 
 Omega dispatches the five roles. Scout, Gremlin, Judge and Reporter are deterministic. Author calls Tirion in live mode. Role handoffs reference atomic JSON artifacts. A completed step such as `file@revision:try-0-suite-2` is reused only after its result reaches disk.
 
+### Reviewing a candidate
+
+The CLI takes an exclusive lock per target checkout in the shared runs directory. A crashed worker's lock can be reclaimed after its process exits. Other machines and independent runs directories do not share this lock.
+
+The crew checks simple JSDoc parameter types before accepting generated inputs. It skips required callbacks and omits optional trailing callbacks that can use defaults. It rejects empty or inconclusive mutation baselines and gains limited to string literals. These are conservative filters. Review the expected behavior separately, especially approximate results, errors and random data. See the [mutation investigation and fork demonstration](EVIDENCE.md#december-20-benchmark-investigation).
+
 ## Target boundaries
 
 
@@ -144,7 +150,7 @@ Keep raw runs private. They contain copies of source files and Git data. Export 
 - The tolerance comparison in `approx_equal.js` receives a focused boundary hint. This example does not measure unaided generalization. The model may still propose invalid or indistinguishable tests.
 - The hour budget controls when more work can start. A running check can finish later. A short queue can finish early. Preserve the real timestamps. Use an uninterrupted shift for the overnight claim and a separate drill for recovery.
 - A kill before a result reaches disk can repeat a model call or lose an in-flight Stryker pass. Stryker can reuse partial progress only after it saves an incremental report. A crash between webhook delivery and the local marker can result in a duplicate delivery.
-- Three suite passes reduce the chance of flaky results. The mutation score is the percentage of all listed mutants killed. Any inconclusive result blocks promotion. Simulated checks demonstrate the feedback path. A real target PR still needs separate evidence.
+- Three suite passes reduce the chance of flaky results. The mutation score is the percentage of all listed mutants killed. Any inconclusive result blocks promotion. Simulated checks demonstrate the feedback path. [Fork PR #1](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1) is a separate, manually supervised demonstration.
 
 ## Development tools
 

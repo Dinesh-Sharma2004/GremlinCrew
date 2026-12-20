@@ -5,10 +5,11 @@ import { conduct } from './workflow.mjs';
 import { checkout, git, commit, suite, mutate } from './process.mjs';
 import { design } from './designer.mjs';
 import { compile } from './author.mjs';
-import { describe, survived } from './gremlin.mjs';
+import { describe, survived, inconclusiveReason } from './gremlin.mjs';
 import { judge, guard } from './judge.mjs';
 import { createProbe, explore, observeOriginal } from './probes.mjs';
 import { eligible } from './night.mjs';
+import { requiresCallback } from './contract.mjs';
 import { invalidProposal } from './retry.mjs';
 
 export function memo(dir, key, log) {
@@ -100,7 +101,7 @@ export function createCrew({
       issues: item.issues,
     });
     log('investigation', { probed: result.probes.length, cases: result.cases.length });
-    if (result.error || inconclusive(before)) return result;
+    if (result.error) return result;
     return { ...result, code: compile(file, result.cases) };
   }
   async function request(attempt, feedback = []) {
@@ -108,6 +109,9 @@ export function createCrew({
     if (!eligible(before)) {
       log('author_skipped', { reason: inconclusive(before) ? 'inconclusive baseline' : 'no survivors' });
       return { skip: true };
+    }
+    if (requiresCallback(readFileSync(join(work, file), 'utf8'))) {
+      return { error: 'Unsupported input. A required callback cannot be supplied as JSON' };
     }
     if (deep && attempt === 0) return once('proposal-0', () => investigate(before));
 
@@ -130,15 +134,13 @@ export function createCrew({
       }
       if (!cases.length)
         return { error: 'No concrete counterexample proposed. Check for equivalent behavior' };
-      if (characterize || cases.some((entry) => entry.throws)) {
-        try {
-          observeOriginal({ dir, work, file, source: readFileSync(join(work, file), 'utf8') }, cases, {
-            characterize,
-          });
-        } catch (error) {
-          if (error.code) throw error;
-          return { error: 'Original check failed. ' + error.message };
-        }
+      try {
+        observeOriginal({ dir, work, file, source: readFileSync(join(work, file), 'utf8') }, cases, {
+          characterize,
+        });
+      } catch (error) {
+        if (error.code) throw error;
+        return { error: 'Original check failed. ' + error.message };
       }
       const code = compile(file, cases);
       log('test_design', { attempt, mode: example ? 'example' : 'tirion', cases: cases.length });
@@ -183,8 +185,9 @@ export function createCrew({
     let row = { ...base, before, gate: publish ? 'pending' : 'unconfigured' };
     const initial = read('author');
     if (initial.probes) row.probes = initial.probes;
-    if (inconclusive(before)) return stop(row, 'rejected', 'Baseline contains inconclusive mutations');
-    if (!before.length) return stop(row, 'clean', 'Stryker found no mutations');
+    const uncertainty = inconclusiveReason(before);
+    if (uncertainty) return stop(row, 'rejected', uncertainty);
+    if (!before.length) return stop(row, 'rejected', 'No mutations available to measure');
     if (!before.some(survived)) return stop(row, 'clean', 'Existing tests caught all mutations');
     if (deep && now() >= deadline) return stop(row, 'rejected', 'Time budget reached before verification');
     let feedback = [];

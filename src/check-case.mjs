@@ -56,7 +56,12 @@ export function check(subject, entry, observe) {
 }
 
 function run(subject) {
-  if (typeof subject !== 'function' || /^class\s/.test(Function.prototype.toString.call(subject)))
+  if (
+    typeof subject !== 'function' ||
+    types.isAsyncFunction(subject) ||
+    types.isGeneratorFunction(subject) ||
+    /^class\s/.test(Function.prototype.toString.call(subject))
+  )
     return { status: 10 };
   if (!casePath) return { status: 0 };
   const input = JSON.parse(readFileSync(casePath, 'utf8'));

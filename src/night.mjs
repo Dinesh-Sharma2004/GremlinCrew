@@ -83,6 +83,17 @@ function readPlan(dir) {
   return plan;
 }
 
+// Also recognize pre-upgrade workers that hold only the per-run PID.
+export function checkRunningTarget(runs, target) {
+  for (const id of directories(runs)) {
+    const dir = join(runs, id);
+    if (!locked(dir, processAlive)) continue;
+    const plan = readPlan(dir);
+    if (plan && resolve(plan.settings.target) === resolve(target))
+      throw Error('Target already locked by ' + id);
+  }
+}
+
 export function chooseShift({ runs, settings, now = Date.now(), alive = processAlive }) {
   const date = new Date(now).toISOString().slice(0, 10).replaceAll('-', '');
   const hash = createHash('sha256').update(JSON.stringify(settings)).digest('hex').slice(0, 10);

@@ -5,10 +5,11 @@ import { isTransient } from './retry.mjs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
-import { existsSync, cpSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { mkdirSync, existsSync, cpSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { resolve, join, basename } from 'node:path';
 import { git, initFixture } from './process.mjs';
-import { chooseShift, previousResults, prioritize } from './night.mjs';
+import { lockTarget } from './lock.mjs';
+import { checkRunningTarget, chooseShift, previousResults, prioritize } from './night.mjs';
 import { rank } from './scout.mjs';
 import { journal, save, load } from './journal.mjs';
 import { processFile } from './crew.mjs';
@@ -428,10 +429,23 @@ export async function main(input, services) {
     console.log('Existing shift · no duplicate work started.', join(shift.dir, 'index.html'));
     return;
   }
-  const { log, read } = journal(shift.dir);
+  mkdirSync(shift.dir, { recursive: true });
+  const runs = resolve('runs');
+  const target = shift.args.demo ? shift.dir : shift.target;
+  const release = lockTarget(runs, target);
+  try {
+    checkRunningTarget(runs, target);
+    await runLocked(shift, services);
+  } finally {
+    release();
+  }
+}
+
+async function runLocked(shift, services) {
   const lock = join(shift.dir, 'running.pid');
   acquire(lock);
   try {
+    const { log, read } = journal(shift.dir);
     const planned = await planShift({ ...shift, log, read }, services);
     const errors = await runQueue(planned, services);
     await finishShift(planned, errors, services);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, cpSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, cpSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { git, initFixture } from '../src/process.mjs';
 import { processFile } from '../src/crew.mjs';
@@ -131,5 +131,33 @@ test('Omega characterizes a real dispatch boundary and Stryker verifies the obse
   assert.equal(row.status, 'held');
   assert.equal(row.passes, 3);
   assert.equal(row.verdict.gains.length, 1);
+  assert.equal(git(target, 'status', '--porcelain'), '');
+});
+
+test('A failure in the unchanged target stops Omega before proposals, mutation scoring and publication', async () => {
+  const id = 'baseline-failure-' + Date.now(),
+    dir = resolve('runs', id),
+    target = join(dir, 'fixture');
+  mkdirSync(dir, { recursive: true });
+  cpSync(resolve('example'), target, { recursive: true });
+  writeFileSync(join(target, 'test', 'existing.test.js'), "throw Error('existing bug');\n");
+  initFixture(target);
+  const revision = git(target, 'rev-parse', 'HEAD');
+  await assert.rejects(
+    processFile({
+      id,
+      dir,
+      target,
+      revision,
+      key: '000000000099',
+      item: { file: 'src/dispatch.js' },
+      author: () => assert.fail('model called'),
+      publish: () => assert.fail('PR opened'),
+    }),
+    /unchanged suite is failing/,
+  );
+  assert.match(readFileSync(join(dir, 'original.log'), 'utf8'), /existing bug/);
+  const log = readFileSync(join(dir, 'events.jsonl'), 'utf8');
+  assert.doesNotMatch(log, /"step":"(baseline|author|judge|reporter)"/);
   assert.equal(git(target, 'status', '--porcelain'), '');
 });

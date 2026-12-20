@@ -45,4 +45,19 @@ export function describe(report, file, output = '') {
     mutator: mutatorName,
   }));
 }
+export function inconclusiveReason(mutations) {
+  const uncertain = mutations.filter((m) => !['Survived', 'NoCoverage', 'Killed'].includes(m.status));
+  if (!uncertain.length) return null;
+  const summary = [...new Set(uncertain.map((m) => m.status))].map((status) => {
+    const rows = uncertain.filter((m) => m.status === status);
+    const lines = [...new Set(rows.map((m) => m.line))].slice(0, 12);
+    return rows.length + ' ' + status + ' (lines ' + lines.join(', ') + ')';
+  });
+  return (
+    'Baseline contains inconclusive mutations. ' +
+    summary.join('. ') +
+    '. Review isolated timeouts or build failures before proposing changes.'
+  );
+}
+
 export const survived = (m) => ['Survived', 'NoCoverage'].includes(m.status);
