@@ -1,9 +1,9 @@
-name: Pinned benchmark PR 1
+name: Pinned benchmark PR 2
 
 on:
   push:
     branches:
-      - verify/statistics-pr-1
+      - verify/statistics-pr-2
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Dinesh-Sharma2004/simple-statistics
-          ref: 9fefda215ddf08b822e1af2b49b8e579998cf573
+          ref: 9bc43aa4a9620d07f8bb8eb9e245f3b721eaba14
           fetch-depth: 0
           persist-credentials: false
 
@@ -25,10 +25,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "9fefda215ddf08b822e1af2b49b8e579998cf573"
-          test "$(git rev-parse 'HEAD^{tree}')" = "3f5fcf41782e75f09ae24500885bc268f40eaa03"
+          test "$(git rev-parse HEAD)" = "9bc43aa4a9620d07f8bb8eb9e245f3b721eaba14"
+          test "$(git rev-parse 'HEAD^{tree}')" = "618e23b8077db135f1e7f4d6f5b6d5fe1c1d09a8"
           test "$(git rev-parse origin/main)" = "cc130a5adac67d13fe775d98739b6692aaee379a"
-          test "$(git diff --name-only origin/main HEAD)" = "test/gremlin-logit-47569b.test.js"
+          test "$(git diff --name-only origin/main HEAD | paste -sd, -)" = "src/gammaln.js,src/permutation_test.js,src/quickselect.js,test/minmax.test.js,test/quantile.test.js,test/sample_standard_deviation.test.js,test/sample_variance.test.js,test/types.ts"
 
       - name: SonarQube check
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
@@ -41,8 +41,8 @@ jobs:
             -Dsonar.projectKey=Dinesh-Sharma2004_simple-statistics
             -Dsonar.sources=src,index.js
             -Dsonar.tests=test
-            -Dsonar.scm.revision=9fefda215ddf08b822e1af2b49b8e579998cf573
-            -Dsonar.pullrequest.key=1
-            -Dsonar.pullrequest.branch=gremlin/logit-probability-boundaries
+            -Dsonar.scm.revision=9bc43aa4a9620d07f8bb8eb9e245f3b721eaba14
+            -Dsonar.pullrequest.key=2
+            -Dsonar.pullrequest.branch=gremlin/sonar-reliability-cc130a5
             -Dsonar.pullrequest.base=main
             -Dsonar.qualitygate.wait=true
