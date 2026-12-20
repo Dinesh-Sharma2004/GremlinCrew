@@ -84,3 +84,9 @@ Tirion Build session sess_6f3b79a5f4df52e1 drafted a correction for invalid obje
 ## Reliability repairs
 
 Tirion Build with OpenAI drafted the location checks and transformation rules in sess_71e6bdf752b5fa81 and the repair workflow in sess_0f59ed2e528b25ac. The independent assistant corrected offsets, generalized the guards, integrated real Omega checkpointing and added verification, coverage, read-only PR matching and regression tests. Tirion reviewed the candidate files during the benchmark run. The [benchmark record](EVIDENCE.md#reliability-repair-on-the-fork) distinguishes the automatic work from publication and merge decisions.
+
+## One approval for an overnight run
+
+Tirion Build with OpenAI drafted the scoped approval in `sess_853c80e1d45d4644`, merge policy in `sess_af29380f6516df5f`, morning report in `sess_5fff76f8facc8581` and policy tests in `sess_f8467a63542c0445`. The independent assistant integrated and revised these drafts, implemented the supervisor, repository and scanner adapters, conflict handling and additional tests. Omega ran the actual per-file workflow. Tirion generated and independently reviewed the test inputs. The owner authorized a single new merge on the benchmark fork at the start. The local worker started first, then the tested supervisor joined the same shift.
+
+The [live fork PR](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/3) exercised automated publication, draft promotion and merge. The [hosted PR workflow](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50633386693) tested the candidate and scanned it in separate jobs. There was no conflict on this PR. The conflicting edits, changed base, stale checks and duplicate merge scenarios were tested with local Git fixtures and simulated API responses.

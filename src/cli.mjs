@@ -252,7 +252,7 @@ async function planShift(shift, services) {
   const saved = await loadPlan(shift, settings, services);
   const publish = shift.args.publish ? (await services.remote()).publisher(settings) : null;
   const report = createReport(shift.id, settings, saved);
-  const deadline = saved.started + settings.hours * 3600000;
+  const deadline = Math.min(saved.started + settings.hours * 3600000, services.deadline ?? Infinity);
   return { ...shift, settings, saved, publish, report, deadline };
 }
 

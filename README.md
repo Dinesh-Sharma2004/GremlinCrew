@@ -6,11 +6,13 @@ With a configured SonarQube project, the [source repair workflow](#source-repair
 
 ### Evidence from real runs
 
+- **[One preauthorized merge](EVIDENCE.md#one-approved-merge-on-the-benchmark-fork)** raised mutation detection for `jenks.js` from 60% to 90%. The crew opened [PR #3](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/3), checked it, merged it and [verified main](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50633673543). See [how to authorize a shift](#approve-one-shift-at-startup).
+
 - **[Merged reliability repairs](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/2)** brought the benchmark from 31 open reliability findings to zero and from C to A. [GitHub Actions](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50629871967) verified all 387 tests and scanned the merged commit.
 
 - **[Eight-hour shift](runs/public-night-02/report.json)** completed 100 of 104 files. The timestamp verifier found no repeated completed steps.
 - **[Generated PR](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1)** raised logit mutation detection from 10/14 to 14/14. All 383 tests passed three times. The [PR quality gate](https://sonarcloud.io/summary/new_code?id=Dinesh-Sharma2004_simple-statistics&pullRequest=1) passed in a supervised scan. The GitHub app check was absent. The later read-only check verified the matching gate without changing the PR.
-- **[Latest shift](runs/public-night-03/report.json)** finished all 104 files in 119 minutes. [Manual review](REVIEW.md) recommended 7 of 23 held patches. The [recording guide](DEMO.md) covers Judge reusing four saved steps on a separate example.
+- **[Completed benchmark shift](runs/public-night-03/report.json)** finished all 104 files in 119 minutes. [Manual review](REVIEW.md) recommended 7 of 23 held patches. The [recording guide](DEMO.md) covers Judge reusing four saved steps on a separate example.
 
 **Example morning brief** (illustrative data)
 
@@ -44,6 +46,32 @@ Open `runs/first/index.html`. It is self-contained. The dispatch example uses a 
 `npm run recovery` stops its own example worker in Judge after the three test runs and before the second mutation pass. A new process resumes the checkpoint. Assertions verify exactly one baseline, one design and one retest. `node scripts/feedback-drill.mjs` exercises the two-retry cap with real Stryker, fixed examples and a simulated failing gate. Neither drill creates a remote branch.
 
 ## Unattended runs
+
+### Approve one shift at startup
+
+For the public `Dinesh-Sharma2004/simple-statistics` fork, set `GREMLIN_TARGET` in the ignored `.env` to a clean, trusted checkout of the fork's analyzed main commit. Sign in to Tirion first. Use an owner GitHub login in Git Credential Manager or a private `GITHUB_TOKEN` with fork contents and PR write, checks and status read, and GremlinCrew Actions dispatch access. The [restricted scanner](.github/workflows/overnight-gate.yml) uses the existing GremlinCrew Actions secret `SONAR_TOKEN`. The target test job has no scanner secret.
+
+```sh
+node --env-file-if-exists=.env scripts/overnight.mjs --hours 8 --mode merge
+```
+
+Read the scope, then enter the exact approval sentence once. Leave the host awake and connected. The default mode is `local`. Choose `draft` to publish one candidate for review or `merge` to allow at most one verified PR into the fork's main branch. The older watch, shift and night commands retain their existing permissions.
+
+1. Omega checks open SonarQube reliability issues and runs the local mutation queue against the original revision. Tirion reviews proposed repairs. For a test, the crew checks for a behavioral gain without lost detections, requests a separate Tirion review and verifies the formatted patch again in a clean checkout.
+2. The supervisor opens a draft only for a verified candidate. GitHub runs the tests and type checks, then a separate job scans the pinned tree. The supervisor matches SonarQube's PR record and gate to the commit and waits for complete GitHub checks. A failed scan gets one retry.
+3. In merge mode, the supervisor promotes the draft and checks again. The merge preview must have the tested tree and expected parents. If main moves, the crew can rebuild twice, preserve unrelated changes and rename a colliding new test. A changed subject, overlapping edit, requested changes or unresolved failure holds the PR. The crew never force-pushes.
+4. After a merge, the crew verifies the resulting commit and runs the hosted checks on main. Further work stays local. A later authorized run can fetch an isolated checkout of a consecutive verified merge. An unfamiliar main commit requires review.
+
+Open `runs/<id>/morning.html` for progress, the PR decision, mutation gains and hosted evidence. The per-file work record is under `runs/<id>-work/`. A completed PR decision can appear while the worker is still processing files. The supervisor retries interrupted workers with increasing delays. If the supervisor itself stops, resume with the same ID. Resuming preserves the cutoff and merge allowance.
+
+```sh
+node --env-file-if-exists=.env scripts/overnight.mjs --resume <id>
+node --env-file-if-exists=.env scripts/overnight.mjs --stop <id>
+```
+
+Stopping revokes further writes and prevents new work. An operation already in flight can finish. The local account, checkout and private run directory must be trusted. Run code only from a repository you trust. Use branch protection for server-side enforcement. GitHub's merge API pins the PR head, and main can still move in the interval between the last check and the merge. The subsequent tree and parent comparison makes that race visible.
+
+### Local supervisor
 
 After [setting up Tirion and a trusted checkout](#run-with-tirion), run one command to start the local supervisor.
 
@@ -121,7 +149,7 @@ Replace `<id>` with the local run ID. The verifier reads merged `events` from `r
 
 1. Use an isolated trusted checkout. Set `publish` to `false` for a local drill and use an unused ID. Run `npm run crew -- --config gremlin.config.json --id plug-1`.
 2. Wait for Judge to start and a completed `try-0-suite-1` step. While the file is still running, confirm that the PID in `runs/plug-1/running.pid` belongs to the CLI worker. In another terminal run `kill -9 "$(cat runs/plug-1/running.pid)"`. On Windows use `Stop-Process -Id ([int](Get-Content runs/plug-1/running.pid)) -Force`. Target only the dedicated drill worker. Allow any in-flight child to exit.
-3. Rerun `npm run crew -- --config gremlin.config.json --id plug-1` unchanged. After the shift finishes run `npm run verify-log -- plug-1 --recovery`. Look for the resume and reuse entries. An interruption between files may leave no in-file step to reuse. For a reproducible short demonstration, use `npm run recovery` and verify its printed ID with `--recovery`.
+3. Rerun `npm run crew -- --config gremlin.config.json --id plug-1` unchanged. After the shift finishes run `node scripts/verify-log.mjs plug-1 --recovery`. Look for the resume and reuse entries. An interruption between files may leave no in-file step to reuse. For a reproducible short demonstration, use `npm run recovery` and verify its printed ID with `--recovery`.
 
 ## Overnight evidence and Omega Studio
 
@@ -188,7 +216,7 @@ Targets should expose synchronous default-export functions with JSON arguments a
 
 1. Connect the crew repo and your **own** target to [SonarQube Cloud](https://sonarcloud.io). Set the crew repository's Actions variables SONAR_ORGANIZATION and SONAR_PROJECT_KEY, and secret SONAR_TOKEN. The included workflow runs tests and recovery, uploads coverage, waits on the gate and fails if configuration is missing. Disable duplicate automatic analysis. Require the gate in branch protection.
 2. The runtime reads the **target** project key and optional Sonar token from .env. Scout verifies the latest analysis matches the target Git revision before reading metrics, then confirms the analysis stayed unchanged. Use a separate project for the benchmark. Never point the target at GremlinCrew’s own project. With no key Scout uses Git history and local results. Configure PR analysis and SonarCloud GitHub checks on your target, including draft PRs. A draft with no check stays held.
-3. For publication to your own authorized repo, also set GREMLIN_REPO, GREMLIN_BASE, GITHUB_TOKEN and SONAR_TOKEN. The token needs contents and pull request write access and checks read access. Use `--no-publish` for local evaluation with the supplied config. There is no automatic merge.
+3. For publication to your own authorized repo, also set GREMLIN_REPO, GREMLIN_BASE, GITHUB_TOKEN and SONAR_TOKEN. The token needs contents and pull request write access and checks read access. Use `--no-publish` for local evaluation with the supplied config. The general publisher leaves merging to the team. Only the dedicated overnight command has a fork-specific merge mode.
 4. The publisher requires the current remote base commit, checks for an existing branch and PR, writes only the generated test, verifies the remote tree, and opens a draft. It checks the SonarCloud GitHub check on the exact head together with the SonarQube Cloud PR quality gate. Failed analysis goes back to Tirion for up to two revisions. Pending or unverifiable results remain held. The default 24 polls span about six minutes. At closeout the crew rechecks held drafts against the reviewed tree and current head. For an already non-draft PR with no Sonar app check, a read-only check compares the Sonar project, PR URL, source and target branches, exact head and gate across two reads. This cannot promote a draft. A conflicting or incomplete check stays pending.
 
 Keep raw runs private. They contain copies of source files and Git data. Export only reviewed reports and redacted logs. See [BUILD.md](BUILD.md) for the implementation record and [DEMO.md](DEMO.md) for the recording plan.
