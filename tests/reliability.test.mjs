@@ -165,3 +165,13 @@ test('JSON cannot stand in for a callback. Optional entropy sources are left to 
   );
   assert.deepEqual(proposed[0].args, [[1, 2]]);
 });
+
+test('Parameter parsing handles anonymous exports and malformed long declarations', () => {
+  const prefix = '/** @param {number} x */ export default function';
+  const space = ' '.repeat(100_000);
+  assert.equal(acceptsArguments(prefix + space + '(x) {}', ['string']), false);
+  assert.equal(acceptsArguments(prefix + space + '!', [2]), true);
+  assert.equal(acceptsArguments(prefix + 'broken (', []), true);
+  assert.equal(acceptsArguments(prefix + ' (', []), true);
+  assert.deepEqual(proposalParams('function helper(x) {} ' + prefix + ' real (x) {}'), ['x']);
+});
