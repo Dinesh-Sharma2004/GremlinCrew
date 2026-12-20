@@ -2,6 +2,12 @@
 
 Gremlin Crew finds places where a test suite misses a small code change. It asks [Tirion](https://www.tirioncode.com/) for new test inputs, uses [Stryker](https://stryker-mutator.io/docs/stryker-js/introduction/) to check the result, and leaves a test-only patch for review. Five roles run on [Future AGI Omega](https://github.com/future-agi/omega). The team can start a shift without selecting files or writing prompts.
 
+### Evidence from real runs
+
+- **[Eight-hour shift](runs/public-night-02/report.json)** completed 100 of 104 files. The timestamp verifier found no repeated completed steps.
+- **[Generated PR](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1)** raised logit mutation detection from 10/14 to 14/14. All 383 tests passed three times. The [PR quality gate](https://sonarcloud.io/summary/new_code?id=Dinesh-Sharma2004_simple-statistics&pullRequest=1) passed in a supervised scan. The GitHub app check was absent, so automatic approval stayed pending.
+- **[Latest shift](runs/public-night-03/report.json)** finished all 104 files in 119 minutes. [Manual review](REVIEW.md) recommended 7 of 23 held patches. The [recording guide](DEMO.md) covers Judge reusing four saved steps on a separate example.
+
 **Example morning brief** (illustrative data)
 
 ```text

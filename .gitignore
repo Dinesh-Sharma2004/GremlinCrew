@@ -16,3 +16,6 @@ lcov.info
 !/runs/public-night-02/
 /runs/public-night-02/*
 !/runs/public-night-02/report.json
+!/runs/public-night-03/
+/runs/public-night-03/*
+!/runs/public-night-03/report.json
