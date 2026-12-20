@@ -14,6 +14,28 @@ function readDeclaration(source, keyword) {
   return source[index] === '(' ? { name, index } : null;
 }
 
+function annotationGapLine(line) {
+  const text = line.trim();
+  if (!text || text.startsWith('//')) return true;
+  const literal = /^const [A-Z][A-Z0-9_]* = ([+-]?[0-9]+);$/.exec(text);
+  return literal !== null && Number.isFinite(Number(literal[1]));
+}
+
+function leadingDoc(doc) {
+  const start = doc.lastIndexOf('/**');
+  if (start < 0) return null;
+  const close = doc.indexOf('*/', start + 3);
+  if (close < 0) return null;
+  const between = doc.slice(close + 2);
+  if (!between.split('\n').every(annotationGapLine)) return null;
+  return doc.slice(start, close + 2);
+}
+
+export function returnsCallback(source) {
+  const comment = typeof source === 'string' ? signature(source)?.comment : null;
+  return comment ? /@returns?\s+\{[Ff]unction\}/.test(comment) : false;
+}
+
 function signature(source) {
   const exported = /\bexport\s+default\s+([a-zA-Z_$][\w$]*)\s*;?/.exec(source)?.[1];
   const functions = /\bfunction\b/g;
@@ -29,8 +51,8 @@ function signature(source) {
     const close = source.indexOf(')', index + 1);
     if (close < 0) return null;
     const doc = direct ? prefix.slice(0, -'export default'.length).trimEnd() : prefix;
-    const start = doc.lastIndexOf('/**');
-    if (start < 0 || doc.indexOf('*/', start) !== doc.length - 2) return null;
+    const comment = leadingDoc(doc);
+    if (!comment) return null;
 
     return {
       params: source
@@ -43,7 +65,7 @@ function signature(source) {
             defaulted: equals >= 0,
           };
         }),
-      comment: doc.slice(start),
+      comment,
     };
   }
   return null;

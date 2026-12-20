@@ -7,7 +7,13 @@ import { join } from 'node:path';
 import { lockTarget } from '../src/lock.mjs';
 import { checkRunningTarget } from '../src/night.mjs';
 import { design } from '../src/designer.mjs';
-import { acceptsArguments, onlyMessageChanges, requiresCallback, proposalParams } from '../src/contract.mjs';
+import {
+  acceptsArguments,
+  onlyMessageChanges,
+  requiresCallback,
+  returnsCallback,
+  proposalParams,
+} from '../src/contract.mjs';
 import { inconclusiveReason } from '../src/gremlin.mjs';
 import { createProbe, explore } from '../src/probes.mjs';
 import { judge } from '../src/judge.mjs';
@@ -174,4 +180,27 @@ test('Parameter parsing handles anonymous exports and malformed long declaration
   assert.equal(acceptsArguments(prefix + 'broken (', []), true);
   assert.equal(acceptsArguments(prefix + ' (', []), true);
   assert.deepEqual(proposalParams('function helper(x) {} ' + prefix + ' real (x) {}'), ['x']);
+});
+
+test('Numeric constants and comments can separate annotations from the export without leaking another function contract', () => {
+  const doc = '/** @param {number} n @returns {number} */';
+  const fn = 'function gamma(n) {} export default gamma;';
+  const source = [doc, '// Expansion cutoff', 'const NEMES_MIN = 20;', '', fn].join('\n');
+  assert.equal(acceptsArguments(source, [-0.5]), true);
+  assert.equal(acceptsArguments(source, ['-0.5']), false);
+  assert.equal(returnsCallback(source), false);
+  for (const other of [
+    'function helper(n) {}',
+    'const X = getValue();',
+    'const X = {};',
+    'let X = 2;',
+    'const n = 20;',
+  ]) {
+    assert.equal(acceptsArguments([doc, other, fn].join('\n'), ['unknown']), true);
+  }
+  assert.equal(returnsCallback('/** @returns {Function} */ export default function density(x){}'), true);
+  assert.equal(returnsCallback('/** @return {function} */ export default function line(x){}'), true);
+  assert.equal(returnsCallback('export default function x() {}'), false);
+  assert.equal(returnsCallback(null), false);
+  assert.equal(returnsCallback('/** missing end export default function line(){}'), false);
 });

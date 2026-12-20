@@ -9,7 +9,7 @@ import { describe, survived, inconclusiveReason } from './gremlin.mjs';
 import { judge, guard } from './judge.mjs';
 import { createProbe, explore, observeOriginal } from './probes.mjs';
 import { eligible } from './night.mjs';
-import { requiresCallback } from './contract.mjs';
+import { requiresCallback, returnsCallback } from './contract.mjs';
 import { invalidProposal } from './retry.mjs';
 
 export function memo(dir, key, log) {
@@ -110,7 +110,10 @@ export function createCrew({
       log('author_skipped', { reason: inconclusive(before) ? 'inconclusive baseline' : 'no survivors' });
       return { skip: true };
     }
-    if (requiresCallback(readFileSync(join(work, file), 'utf8'))) {
+    const subjectSource = readFileSync(join(work, file), 'utf8');
+    if (returnsCallback(subjectSource))
+      return { error: 'Unsupported result. A returned function cannot be represented as JSON' };
+    if (requiresCallback(subjectSource)) {
       return { error: 'Unsupported input. A required callback cannot be supplied as JSON' };
     }
     if (deep && attempt === 0) return once('proposal-0', () => investigate(before));
@@ -119,7 +122,7 @@ export function createCrew({
       let cases;
       try {
         cases = await author({
-          source: readFileSync(join(work, file), 'utf8'),
+          source: subjectSource,
           file,
           before,
           feedback,
@@ -135,7 +138,7 @@ export function createCrew({
       if (!cases.length)
         return { error: 'No concrete counterexample proposed. Check for equivalent behavior' };
       try {
-        observeOriginal({ dir, work, file, source: readFileSync(join(work, file), 'utf8') }, cases, {
+        observeOriginal({ dir, work, file, source: subjectSource }, cases, {
           characterize,
         });
       } catch (error) {
