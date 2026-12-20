@@ -73,3 +73,32 @@ test('Tirion response caps, unavailable processes and empty output fail without 
     );
   }
 });
+
+test('Quota and bad credentials stop promptly while temporary limits get bounded retries', async () => {
+  const { isTransient } = await import('../src/retry.mjs');
+  const { providerBlocked } = await import('../src/provider.mjs');
+  for (const [diagnostic, temporary] of [
+    ['status=429 quota exhausted; resets in 8d', false],
+    ['The usage limit has been reached', false],
+    ['insufficient_quota', false],
+    ['unauthorized HTTP 401', false],
+    ['HTTP 403', false],
+    ['model not found', false],
+    ['unrecognized failure', false],
+    ['model foo HTTP 429', true],
+    ['rate limited', true],
+    ['HTTP 502', true],
+    ['ECONNRESET', true],
+  ]) {
+    const launch = transport(({ child }) => {
+      child.stderr.write('private ' + diagnostic);
+      child.emit('close', 1);
+    });
+    await assert.rejects(askTirion('x', {}, 'test', launch), (e) => {
+      assert.equal(e.message.includes('private'), false);
+      assert.equal(isTransient(e), temporary);
+      assert.equal(providerBlocked(Error(e.message)), !temporary);
+      return true;
+    });
+  }
+});

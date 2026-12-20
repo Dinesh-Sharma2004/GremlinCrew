@@ -34,3 +34,9 @@ Tirion proposed both cases. Their isolated probes distinguished the changed func
 2. Check the printed report and inspect rejected files as well as held tests. Inspect `plan.json` locally for the file selection rationale. A fresh checkout starts with Git history and any configured Sonar metrics. A later run can use prior receipts for the same target and revision.
 3. Run `npm run recovery` on the disposable example. A pass requires one baseline, one proposal, three suite passes, one retest, and one final receipt. An interrupted, unsaved operation may have to run again.
 4. Use `npm run coverage` for the full local suite. Verify the GitHub commit, analysis revision and SonarQube gate together. Keep credentials, private report files and raw session traces out of the demo.
+
+## December 20 precision retest
+
+In a separate [local Omega run](runs/verification-evidence.log) on the pinned benchmark, Tirion Build proposed two accepted cases for `src/gamma.js`. The negative half input exercised the reflection formula. Its reference value differed from the implementation by about 5.53e-13. Strict equality rejected the case in the earlier pilot. The bounded comparison accepted that difference and caught two mutations on line 56. An extreme negative input caught another change on line 36. This second test depends on floating-point underflow and deserves review for portability.
+
+The 382 tests passed in each of three runs. Stryker detected 58 of 62 mutations, up from 55, with no lost detections. The generated patch stayed local. This focused run lasted about six minutes and did not use a target SonarQube gate. Use the separate overnight evidence to assess duration.

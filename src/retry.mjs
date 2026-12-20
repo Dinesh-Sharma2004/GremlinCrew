@@ -1,3 +1,4 @@
+import { providerBlocked } from './provider.mjs';
 const budget = 'Tirion exceeded its response budget';
 
 export async function requestTuple(ask, prompt, compact, log = () => {}) {
@@ -28,7 +29,7 @@ export function isTransient(error) {
     seen.add(cause);
     const message = String(cause.message ?? cause);
     const text = `${cause.code ?? ''} ${message}`;
-    if (invalidProposal(cause) || permanentFailure.test(text)) return false;
+    if (providerBlocked(cause) || invalidProposal(cause) || permanentFailure.test(text)) return false;
     const status = cause.status ?? cause.statusCode;
     if (networkCode.test(text) || temporaryFailure.test(message) || /^(?:429|5\d\d)$/.test(String(status)))
       transient = true;

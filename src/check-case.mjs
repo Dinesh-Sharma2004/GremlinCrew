@@ -1,3 +1,4 @@
+import { matches } from './precision.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -34,7 +35,10 @@ function returnedResult(result, entry, observe) {
   if (types.isPromise(result)) return { status: 13 };
   if (entry.throws && !observe) return { status: 11 };
   const actual = entry.observeFirst ? entry.args[0] : result;
-  if (!observe) return { status: isDeepStrictEqual(actual, entry.expected) ? 0 : 11 };
+  if (!observe) {
+    const equal = entry.observeFirst ? isDeepStrictEqual : matches;
+    return { status: equal(actual, entry.expected) ? 0 : 11 };
+  }
   if (entry.throws) return { status: 11 };
   const expected = JSON.parse(checkedJSON(actual));
   if (!isDeepStrictEqual(actual, expected)) return { status: 13 };

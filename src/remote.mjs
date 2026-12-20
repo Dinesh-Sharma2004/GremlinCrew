@@ -38,7 +38,18 @@ async function pages(api, route, query, field) {
   throw Error('SonarQube results exceeded pagination budget');
 }
 
-export async function scoutMetrics(project, api = sonar) {
+async function analysisKey(project, revision, api) {
+  const result = await api('project_analyses/search', { project, ps: 1 });
+  const latest = result.analyses?.[0];
+  if (!latest?.key || latest.revision !== revision)
+    throw Error(
+      'SonarQube analysis does not match the target revision. Check SONAR_PROJECT_KEY and scan the pinned checkout.',
+    );
+  return latest.key;
+}
+
+export async function scoutMetrics(project, api = sonar, revision) {
+  const analysis = revision && (await analysisKey(project, revision, api));
   const coverage = Object.create(null);
   const files = await pages(
     api,
@@ -51,6 +62,8 @@ export async function scoutMetrics(project, api = sonar) {
     if (value != null && Number.isFinite(Number(value))) coverage[f.path] = Number(value);
   }
   const open = await pages(api, 'issues/search', { componentKeys: project, resolved: 'false' }, 'issues');
+  if (analysis && analysis !== (await analysisKey(project, revision, api)))
+    throw Error('SonarQube analysis changed while reading results');
   return {
     coverage,
     issues: open.map((i) => ({ file: i.component.slice(project.length + 1), line: i.line, rule: i.rule })),

@@ -65,3 +65,28 @@ test('A failed launch preserves the marker and propagates failure', (t) => {
   assert.equal(runNightly({ ...f, spawn: () => ({ status: null }) }), 1);
   assert.equal(load(f.marker).restarts, 1);
 });
+
+test('The next scheduled night skips an expired, interrupted plan', (t) => {
+  const f = setup(t);
+  assert.equal(runNightly(f), 7);
+  const first = load(f.marker),
+    dir = join(f.runs, first.id);
+  mkdirSync(dir);
+  save(join(dir, 'plan.json'), { started: f.now.getTime(), settings: { hours: 8 } });
+  assert.equal(runNightly({ ...f, now: new Date(f.now.getTime() + 9 * 3600000) }), 0);
+  assert.equal(runNightly({ ...f, now: new Date(f.now.getTime() + 24 * 3600000) }), 7);
+  assert.notEqual(load(f.marker).id, first.id);
+});
+
+test('A provider block does not trigger scheduled restart attempts', (t) => {
+  const f = setup(t);
+  assert.equal(runNightly(f), 7);
+  const state = load(f.marker),
+    dir = join(f.runs, state.id);
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'events.jsonl'), JSON.stringify({ kind: 'shift_blocked' }) + '\n');
+  assert.equal(runNightly(f), 0);
+  assert.equal(f.calls.length, 1);
+  assert.equal(runNightly({ ...f, now: new Date(f.now.getTime() + 86400000) }), 7);
+  assert.notEqual(load(f.marker).id, state.id);
+});

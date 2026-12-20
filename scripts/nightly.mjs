@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save } from '../src/journal.mjs';
-import { finished as isFinished, locked as hasLiveLock, processAlive } from '../src/night.mjs';
+import {
+  providerPaused,
+  finished as isFinished,
+  locked as hasLiveLock,
+  processAlive,
+} from '../src/night.mjs';
 import { decide } from '../src/schedule.mjs';
 
 function validateConfig(config) {
@@ -25,7 +30,7 @@ function validateState(state) {
   }
 }
 
-function currentShift(marker, runs, alive) {
+function currentShift(marker, runs, alive, now) {
   if (!existsSync(marker)) {
     return { state: null, finished: false, alive: false };
   }
@@ -33,11 +38,14 @@ function currentShift(marker, runs, alive) {
   const state = load(marker);
   validateState(state);
   const dir = join(runs, state.id);
-  const finished = isFinished(dir);
+  const plan = load(join(dir, 'plan.json'));
+  const expired = plan && now.getTime() >= plan.started + plan.settings.hours * 3600000;
+  const running = hasLiveLock(dir, alive);
+  const finished = isFinished(dir) || (!running && (expired || providerPaused(dir)));
   return {
     state,
     finished,
-    alive: !finished && hasLiveLock(dir, alive),
+    alive: !finished && running,
   };
 }
 
@@ -64,7 +72,7 @@ export function runNightly({
 
     const runs = join(root, 'runs');
     const marker = join(runs, '.active-shift');
-    const current = currentShift(marker, runs, alive);
+    const current = currentShift(marker, runs, alive, now);
     const decision = decide({ ...current, now, config });
 
     if (decision.action === 'skip') return 0;

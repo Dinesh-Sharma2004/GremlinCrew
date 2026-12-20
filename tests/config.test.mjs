@@ -121,7 +121,11 @@ test('config supplies settings without admitting unknown keys or starting file w
   );
   const dir = join(cwd, 'runs', config.id);
   assert.equal(existsSync(join(dir, 'running.pid')), false);
-  assert.equal(existsSync(join(dir, 'report.json')), false);
+  const expired = JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
+  assert.deepEqual(expired.rows, []);
+  assert.equal(expired.events.at(-1).reason, 'budget');
+  assert.equal(expired.events.at(-1).remaining, 1);
+  assert.ok(existsSync(join(dir, 'index.html')));
   const eventPath = join(dir, 'events.jsonl');
   const withTail =
     readFileSync(eventPath, 'utf8') + JSON.stringify({ kind: 'note', at: '2026-12-20T01:00:00Z' }) + '\n';
@@ -285,6 +289,7 @@ test('Scout records real counts from its injected SonarQube reader', async (t) =
   assert.equal(first.kind, 'sonar_read');
   assert.equal(first.coverage, 1);
   assert.equal(first.issues, 0);
+  assert.ok(existsSync(join(dir, 'index.html')));
 });
 
 test('Notification sees the rendered report and a delivery error leaves the journal finished', async (t) => {
@@ -400,4 +405,46 @@ test('Characterization is opt-in, saved in the plan and cannot be switched on re
     "characterization: expected values are the original's current outputs, review for correctness";
   for (const name of ['brief.md', 'index.html'])
     assert.ok(readFileSync(join(dir, name), 'utf8').includes(notice));
+});
+
+test('A provider outage stops the queue without discarding progress or reporting success', async (t) => {
+  const cwd = workspace(t);
+  const { target } = fixture(cwd);
+  const id = 'blocked-' + Date.now(),
+    dir = join(process.cwd(), 'runs', id);
+  const old = process.env.SONAR_PROJECT_KEY;
+  delete process.env.SONAR_PROJECT_KEY;
+  t.after(() => {
+    if (old !== undefined) process.env.SONAR_PROJECT_KEY = old;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let calls = 0,
+    pauses = 0;
+  const services = {
+    root: cwd,
+    now: () => 100,
+    notify: async () => {},
+    sleep: async () => {
+      pauses++;
+    },
+    processItem: async ({ dir: folder, item, key }) => {
+      mkdirSync(folder, { recursive: true });
+      calls++;
+      if (calls === 1) throw Error('Tirion provider quota exhausted.');
+      return { ...item, key, before: [], passes: 0, status: 'clean' };
+    },
+  };
+  await assert.rejects(main({ id, target }, services), /quota exhausted/);
+  assert.equal(calls, 1);
+  assert.equal(pauses, 0);
+  assert.equal(existsSync(join(dir, 'running.pid')), false);
+  const events = () => JSON.parse(readFileSync(join(dir, 'report.json'))).events;
+  assert.equal(events().at(-1).kind, 'shift_blocked');
+  assert.equal(
+    events().some((e) => e.kind === 'shift_finished'),
+    false,
+  );
+  await main({ id, target }, services);
+  assert.equal(calls, 3);
+  assert.equal(events().at(-1).files, 2);
 });

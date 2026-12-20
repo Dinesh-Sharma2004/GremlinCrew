@@ -1,3 +1,4 @@
+import { numericAssertion, tolerance } from './precision.mjs';
 import { types } from 'node:util';
 
 const maxBytes = 65536;
@@ -76,6 +77,10 @@ function compileCase(file, entry, index) {
       expected +
       ');\n});'
     );
+  }
+  if (tolerance(entry.expected) > 0) {
+    const assertion = numericAssertion(entry.expected).replaceAll('\n', '\n  ');
+    return start + 'const actual = subject(...' + args + ');\n  ' + assertion + '\n});';
   }
   return start + 'assert.deepStrictEqual(subject(...' + args + '), ' + expected + ');\n});';
 }

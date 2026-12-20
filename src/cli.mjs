@@ -1,5 +1,6 @@
 import { configFile, targetFolder } from './local-paths.mjs';
 import { attemptFile } from './recover.mjs';
+import { providerBlocked, temporaryProviderFailure } from './provider.mjs';
 import { isTransient } from './retry.mjs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -172,9 +173,13 @@ async function buildQueue(settings, automatic, remote, log) {
     .split('\n')
     .filter((f) => /^src\/[\w-]+\.(js|ts)$/.test(f));
   const history = git(target, 'log', '-80', '--format=', '--name-only', revision, '--', 'src');
-  const metrics = project ? await (await remote()).scoutMetrics(project) : {};
+  const metrics = project ? await (await remote()).scoutMetrics(project, undefined, revision) : {};
   if (project)
-    log('sonar_read', { coverage: Object.keys(metrics.coverage).length, issues: metrics.issues.length });
+    log('sonar_read', {
+      revision,
+      coverage: Object.keys(metrics.coverage).length,
+      issues: metrics.issues.length,
+    });
   const baseRank = rank(files, history, metrics.coverage, metrics.issues);
   const ranked = automatic ? prioritize(baseRank, previousResults(resolve('runs'), settings)) : baseRank;
   const queue = ranked.filter((r) => !file || r.file === file).slice(0, limit);
@@ -299,12 +304,12 @@ async function runItem(shift, item, paths, { processItem, now, sleep }) {
       { key, deadline, log, isTransient, now, sleep },
     );
     save(file, row);
-    log('file_done', { key, status: row.status, gains: row.verdict?.gains.length ?? 0 });
+    log('file_done', { key, file: item.file, status: row.status, gains: row.verdict?.gains.length ?? 0 });
     return { row, errors: 0 };
   } catch (e) {
     const error = String(e.message).slice(0, 300);
     const row = errorRow(item, key, folder, error);
-    return { row, errors: 1 };
+    return { row, errors: 1, blocked: providerBlocked(e) || e.message === temporaryProviderFailure };
   }
 }
 
@@ -338,15 +343,19 @@ async function runQueue(shift, services) {
   for (const item of saved.queue) {
     const paths = receiptPaths(dir, item, settings.revision);
     let row = load(paths.file);
+    let blocked = false;
     if (!row) {
       if (now() >= deadline) break;
       const result = await runItem(shift, item, paths, services);
       row = result.row;
       errors += result.errors;
+      blocked = result.blocked;
+      if (blocked) shift.log('shift_blocked', { key: paths.key, reason: row.reason });
     }
     report.rows.push(row);
     report.events = reportEvents(dir, report.rows, read);
     await writeReport(dir, report);
+    if (blocked) throw Error(row.reason + ' Shift stopped. Restore access before starting another run.');
   }
   return errors;
 }
@@ -400,9 +409,9 @@ async function finishShift(shift, errors, { now, notify, remote }) {
       remaining: saved.queue.length - report.rows.length,
       reason: now() >= deadline ? 'budget' : 'queue_exhausted',
     });
+  report.events = reportEvents(dir, report.rows, read);
+  await writeReport(dir, report);
   if (report.rows.length) {
-    report.events = reportEvents(dir, report.rows, read);
-    await writeReport(dir, report);
     try {
       await (notify ?? (await import('./notify.mjs')).send)(report, dir);
     } catch {

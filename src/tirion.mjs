@@ -1,3 +1,4 @@
+import { tirionFailure } from './provider.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,9 +79,7 @@ export async function askTirion(prompt, source = process.env, purpose = 'test', 
       });
       child.on('close', (code) => {
         if (code === 0 && stdout.trim().length > 0) resolve(stdout.trim());
-        else if (/max_tokens|output-cap violation/.test(diagnostic))
-          reject(Error('Tirion exceeded its response budget'));
-        else reject(Error('Tirion failed or returned empty output. Check provider settings. Exit ' + code));
+        else reject(tirionFailure(diagnostic, code));
       });
       child.on('error', () => reject(Error('Could not start Tirion. Check TIRION_BIN.')));
       child.stdin.on('error', () => reject(Error('Tirion input closed early.')));

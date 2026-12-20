@@ -313,3 +313,46 @@ test('Unsupported original observations are never converted to passing assertion
     assert.throws(() => observeOriginal(f, [{ args: [] }], { characterize: true }), /inconclusive/);
   }
 });
+
+test('Approximate scalar probes and standalone assertions tolerate gamma rounding only within bounds', async (t) => {
+  const expected = -3.544907701811032;
+  const input = { args: [-0.5], expected };
+  const a = -3.544907701810479;
+  const f = fixture(t, 'export default () => ' + a + ';');
+  const first = f.source.indexOf(String(a)) + 1;
+  const mutation = (value) => ({
+    original: String(a),
+    key: JSON.stringify([1, first, 1, first + String(a).length, 'math', String(value)]),
+  });
+  const probe = createProbe(f);
+  assert.equal(probe(mutation(-a), input), 'distinguished');
+  assert.equal(probe(mutation(a + 1e-14), input), 'same result on both versions');
+  const { invoke } = await import('../src/process.mjs');
+  mkdirSync(join(f.work, 'test'));
+  writeFileSync(join(f.work, 'test', 'generated.test.js'), compile(file, [input]));
+  for (const [result, pass] of [
+    [a, true],
+    [-a, false],
+    ['NaN', false],
+    [JSON.stringify(String(a)), false],
+  ]) {
+    writeFileSync(join(f.work, file), 'export default () => ' + result + ';');
+    const run = invoke(f.work, process.execPath, ['--test', 'test/generated.test.js'], {
+      allowFailure: true,
+    });
+    assert.equal(run.status, pass ? 0 : 1, run.text);
+    assert.match(run.text, /regression 1/);
+  }
+  for (const [actual, wanted] of [
+    [1 + 1e-14, 1],
+    [1e-20, 0],
+    [0, 1e-20],
+    [2e-21, 1e-21],
+    [NaN, expected],
+    [Infinity, expected],
+    [String(a), expected],
+    [[a], [expected]],
+  ]) {
+    assert.equal(check(() => actual, { args: [], expected: wanted }, false).status, 11);
+  }
+});

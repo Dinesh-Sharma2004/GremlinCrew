@@ -149,3 +149,22 @@ test('An Omega review resumes from a failed author without repeating Scout, then
   assert.equal(calls, 1);
   assert.equal(attempts, 2);
 });
+
+test('Expired shifts are preserved and skipped even on the same UTC day', (t) => {
+  const opts = scratch(t);
+  opts.settings.hours = 8;
+  const first = chooseShift(opts);
+  const write = opts.add(first.id, opts.settings, opts.now - 8 * 3600000);
+  write('running.pid', String(process.pid));
+  assert.equal(chooseShift(opts).action, 'busy');
+  const inactive = { ...opts, alive: () => false };
+  const next = chooseShift(inactive);
+  assert.equal(next.action, 'start');
+  assert.notEqual(next.id, first.id);
+  assert.equal(chooseShift({ ...inactive, now: opts.now - 1 }).action, 'resume');
+  assert.equal(chooseShift({ ...inactive, now: opts.now + 86400000 }).action, 'start');
+  const finish = opts.add(next.id, opts.settings, opts.now);
+  assert.deepEqual(chooseShift(inactive), { action: 'resume', id: next.id });
+  finish('events.jsonl', { kind: 'shift_finished' });
+  assert.equal(chooseShift(inactive).action, 'complete');
+});

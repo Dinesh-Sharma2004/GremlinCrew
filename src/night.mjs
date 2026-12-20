@@ -37,6 +37,17 @@ function directories(runs) {
   }
 }
 
+export function providerPaused(dir) {
+  const raw = readLocal(join(dir, 'events.jsonl')) ?? '';
+  const last = raw.trimEnd().split('\n').at(-1);
+  if (!last) return false;
+  try {
+    return JSON.parse(last).kind === 'shift_blocked';
+  } catch {
+    return false;
+  }
+}
+
 export function finished(dir) {
   const text = readLocal(join(dir, 'events.jsonl')) ?? '';
   return text.split(/\r?\n/).some((line) => {
@@ -99,11 +110,31 @@ export function chooseShift({ runs, settings, now = Date.now(), alive = processA
     }
   }
   if (invalid) throw invalid;
+  return selectCandidate(candidates, settings, now, date, today);
+}
+
+function selectCandidate(candidates, settings, now, date, today) {
   candidates.sort((a, b) => b.started - a.started || b.id.localeCompare(a.id));
-  for (const { id, dir } of candidates) {
-    if (!finished(dir)) return { action: 'resume', id };
+  const prefix = 'night-' + date + '-';
+  const budget = (settings.hours ?? Infinity) * 3600000;
+  for (const { id, dir, started } of candidates) {
+    if (finished(dir)) {
+      if (id.startsWith(prefix)) return { action: 'complete', id };
+    } else if (now < started + budget) {
+      return { action: 'resume', id };
+    }
   }
-  return { action: candidates.some((row) => row.id === today) ? 'complete' : 'start', id: today };
+  // An expired plan owns its directory forever. A same-day replacement needs a new id.
+  let id = today;
+  for (let n = 1; candidates.some((row) => row.id === id); n++) {
+    id =
+      prefix +
+      createHash('sha256')
+        .update(today + '-' + n)
+        .digest('hex')
+        .slice(0, 10);
+  }
+  return { action: 'start', id };
 }
 
 function mutations(before) {

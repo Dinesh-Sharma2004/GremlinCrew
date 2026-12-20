@@ -238,3 +238,18 @@ test('The draft discloses recorded behavior only for characterization tests', ()
   assert.ok(!prBody(row).includes(message));
   assert.ok(prBody({ ...row, characterize: true }).includes(message));
 });
+
+test('Benchmark metrics must be from a stable Sonar analysis on the target commit', async () => {
+  const api = (revision, move = false) => {
+    let reads = 0;
+    return async (route) => {
+      if (route === 'project_analyses/search')
+        return { analyses: [{ revision, key: move ? String(++reads) : 'unchanged' }] };
+      return { components: [], issues: [] };
+    };
+  };
+  await assert.rejects(scoutMetrics('benchmark', api('other'), 'pin'), /target revision/);
+  await assert.rejects(scoutMetrics('benchmark', api('pin', true), 'pin'), /changed/);
+  const data = await scoutMetrics('benchmark', api('pin'), 'pin');
+  assert.equal(data.issues.length, 0);
+});
