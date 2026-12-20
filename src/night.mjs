@@ -1,3 +1,4 @@
+import { needsReview } from './pending-state.mjs';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -130,7 +131,8 @@ function selectCandidate(candidates, settings, now, date, today) {
   const budget = (settings.hours ?? Infinity) * 3600000;
   for (const { id, dir, started } of candidates) {
     if (finished(dir)) {
-      if (id.startsWith(prefix)) return { action: 'complete', id };
+      if (id.startsWith(prefix) || (now < started + budget && needsReview(dir, settings)))
+        return { action: 'complete', id };
     } else if (now < started + budget) {
       return { action: 'resume', id };
     }

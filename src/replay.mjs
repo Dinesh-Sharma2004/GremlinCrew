@@ -16,7 +16,7 @@ export function classifyReplay(text, status) {
   const lines = text.split(/\r?\n/);
   const metric = (name) => {
     const values = lines.filter((line) => line.startsWith('# ' + name + ' '));
-    return values.length === 1 ? Number(values[0].split(' ')[2]) : NaN;
+    return values.length === 1 ? Number(values[0].split(' ')[2]) : Number.NaN;
   };
   const count = metric('tests'),
     failed = metric('fail');

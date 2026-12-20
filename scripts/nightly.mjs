@@ -9,6 +9,7 @@ import {
   locked as hasLiveLock,
   processAlive,
 } from '../src/night.mjs';
+import { needsReview } from '../src/pending-state.mjs';
 import { decide } from '../src/schedule.mjs';
 
 function validateConfig(config) {
@@ -41,11 +42,7 @@ function currentShift(marker, runs, alive, now) {
   const plan = load(join(dir, 'plan.json'));
   const expired = plan && now.getTime() >= plan.started + plan.settings.hours * 3600000;
   const running = hasLiveLock(dir, alive);
-  const needsFollowUp =
-    plan?.settings.deep &&
-    !plan.settings.repo &&
-    !plan.settings.characterize &&
-    !existsSync(join(dir, 'follow-up', 'finished.json'));
+  const needsFollowUp = needsReview(dir, plan?.settings);
   const finished = (isFinished(dir) && !needsFollowUp) || (!running && (expired || providerPaused(dir)));
   return {
     state,

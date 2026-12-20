@@ -168,3 +168,15 @@ test('Expired shifts are preserved and skipped even on the same UTC day', (t) =>
   finish('events.jsonl', { kind: 'shift_finished' });
   assert.equal(chooseShift(inactive).action, 'complete');
 });
+
+test('An interrupted follow-up survives midnight within its original budget', (t) => {
+  const opts = scratch(t);
+  opts.settings.deep = true;
+  opts.settings.hours = 3;
+  const { id } = chooseShift(opts);
+  const write = opts.add(id, opts.settings, opts.now);
+  write('events.jsonl', { kind: 'shift_finished' });
+  const later = (hours) => chooseShift({ ...opts, now: opts.now + hours * 3600000 });
+  assert.deepEqual(later(2), { action: 'complete', id });
+  assert.equal(later(3).action, 'start');
+});

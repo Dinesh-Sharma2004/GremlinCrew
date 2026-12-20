@@ -1,4 +1,4 @@
-import { proposalParams } from './contract.mjs';
+import { proposalParams, returnsObject } from './contract.mjs';
 import { askTirion } from './tirion.mjs';
 import { survived } from './gremlin.mjs';
 import { requestTuple } from './retry.mjs';
@@ -147,6 +147,30 @@ function schemaReminder(characterize) {
     : 'Schema: JSON [arg1,...,expectedResult] or up to five cases [{"args":[...],"expected":value}] or [{"args":[...],"throws":{"name":"Error","message":"..."}}].';
 }
 
+function objectInstructions(params) {
+  return [
+    'Return only a compact JSON array of case objects, never an object in a tuple.',
+    'Use [{"args":[...],"expected":value}] or [{"args":[...],"throws":{"name":"Error","message":"..."}}].',
+    params?.length ? 'Place arguments in this order: [' + params.join(', ') + '].' : '',
+    'Use only literal JSON values and no commentary.',
+  ];
+}
+
+export function repairAdvice(reason, characterize = false) {
+  const envelope = characterize ? '[{"args":[...]}]' : '[{"args":[...],"expected":value}]';
+  if (reason.includes('integers must be safe')) {
+    return (
+      'Choose smaller inputs so all integer values are within the safe JavaScript range. Never round an unsafe value. Use ' +
+      envelope +
+      '.'
+    );
+  }
+  if (reason.includes('objects in a tuple')) {
+    return 'Use ' + envelope + '. Put object values inside the case. Do not use a tuple.';
+  }
+  return '';
+}
+
 function outputInstructions(params, characterize) {
   if (characterize) {
     return [
@@ -186,7 +210,9 @@ function generalPrompt(options, changes, params, guidance) {
     mutates ? 'Use a short array, valid pivot and bounds.' : '',
     guidance,
     feedback?.length ? 'Feedback from prior checks: ' + JSON.stringify(feedback) : '',
-    ...outputInstructions(params, characterize),
+    ...(!characterize && returnsObject(source)
+      ? objectInstructions(params)
+      : outputInstructions(params, characterize)),
   ]
     .filter(Boolean)
     .join('\n');
@@ -235,6 +261,13 @@ function specializedPrompt(options, typed, cutoff) {
   ].join('\n');
 }
 
+function compactFormat(characterize, object, params) {
+  const names = params?.join(', ') || 'arguments';
+  if (characterize) return 'Return inputs only as [{"args":[' + names + ']}]. Use small literal values only.';
+  if (object) return objectInstructions(params).join(' ');
+  return 'Return [' + names + ', expectedOriginalResult]. Use small literal values only.';
+}
+
 function buildPrompts(options, changes, params) {
   const { file, source, feedback, characterize } = options;
   const tolerance = /relativeError\(.*\)\s*<=/.test(source);
@@ -249,14 +282,14 @@ function buildPrompts(options, changes, params) {
     );
   const cutoff = cutoffHint(source, changes, params);
   const prompt =
-    specializedPrompt(options, typed, cutoff) ?? generalPrompt(options, changes, params, guidance);
-  const names = params?.join(', ') || 'arguments';
+    (!characterize && returnsObject(source) ? undefined : specializedPrompt(options, typed, cutoff)) ??
+    generalPrompt(options, changes, params, guidance);
   const compact = [
-    'One tiny JSON test tuple for ' + file + '. No explanation.',
+    (returnsObject(source) ? 'One small JSON test for ' : 'One tiny JSON test tuple for ') +
+      file +
+      '. No explanation.',
     'Original and mutation: ' + JSON.stringify(changes[0]),
-    characterize
-      ? 'Return inputs only as [{"args":[' + names + ']}]. Use small literal values only.'
-      : 'Return [' + names + ', expectedOriginalResult]. Use small literal values only.',
+    compactFormat(characterize, returnsObject(source), params),
     guidance,
     feedback?.length ? JSON.stringify(feedback).slice(0, 220) : '',
   ]
@@ -273,7 +306,11 @@ async function requestCases(ask, prompts, arity, characterize, log) {
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     const reason = error.message.slice(0, 300);
-    const correction = '\nValidation error: ' + reason + '\n' + schemaReminder(characterize);
+    const correction =
+      '\nValidation error: ' +
+      reason +
+      '\n' +
+      (repairAdvice(reason, characterize) || schemaReminder(characterize));
     const retry = await requestTuple(ask, prompt + correction, compact + correction, log);
     return decode(retry, arity, characterize);
   }

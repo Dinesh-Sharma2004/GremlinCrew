@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { initFixture, git } from '../src/process.mjs';
 import { acceptsArguments, integerRule } from '../src/contract.mjs';
 import { save } from '../src/journal.mjs';
-import { due, nextState } from '../src/pending-state.mjs';
+import { due, nextState, reviewVersion } from '../src/pending-state.mjs';
 import { queueView } from '../src/queue-view.mjs';
 import { followUp, planFollowUp, guidedAuthor } from '../src/followup.mjs';
 import { triage, fragileCase } from '../src/triage.mjs';
@@ -274,7 +274,7 @@ test('Watcher starts local work only when needed, respects backoff and stops rep
   assert.equal(isDue(shift, when), true);
   assert.equal(isDue(shift, 7200000), false);
   mkdirSync(join(dir, 'follow-up'));
-  save(join(dir, 'follow-up', 'finished.json'), { version: 2 });
+  save(join(dir, 'follow-up', 'finished.json'), { version: reviewVersion });
   assert.equal(isDue(shift, when), false);
   let count = 0;
   assert.equal(
@@ -324,4 +324,78 @@ test('A stricter validator reopens a stale success and keeps the previous eviden
   assert.equal(calls, 1);
   assert.equal(summary.counts.blocked, 1);
   assert.equal(JSON.parse(readFileSync(join(round, 'receipt.json'))).status, 'held');
+});
+
+test('A corrected prompt reopens only previously untestable responses once', async (t) => {
+  const shift = input(t);
+  const row = shift.report.rows[0];
+  const out = join(shift.dir, 'follow-up');
+  const folder = join(out, row.key);
+  const previous = join(folder, 'round-1');
+  mkdirSync(previous, { recursive: true });
+  save(join(folder, 'state.json'), { status: 'blocked', attempts: 2 });
+  const receipt = {
+    status: 'rejected',
+    passes: 0,
+    probes: [
+      { trials: ['Tirion returned invalid test data: use case objects instead of objects in a tuple'] },
+    ],
+  };
+  save(join(previous, 'receipt.json'), receipt);
+  let calls = 0;
+  const services = {
+    now: () => 1,
+    processItem: async (opts) => {
+      assert.equal(opts.dir, join(folder, 'round-2'));
+      calls++;
+      return receipt;
+    },
+  };
+  assert.equal((await followUp(shift, services)).counts.blocked, 1);
+  save(join(out, 'finished.json'), { version: 1 });
+  await followUp(shift, services);
+  assert.equal(calls, 1);
+  const decision = JSON.parse(readFileSync(join(out, 'events.jsonl'), 'utf8').split('\n')[0]);
+  assert.match(decision.reason, /Do not use a tuple/);
+});
+
+test('The queue shows what triggered action and links only to the correct saved evidence', () => {
+  const verified = {
+    ...held,
+    status: 'verified',
+    attempts: 1,
+    finding: 'Original <issue>',
+    reason: 'Three passes',
+  };
+  const entries = [
+    verified,
+    { ...held, status: 'review' },
+    { ...verified, key: '../other' },
+    { ...verified, attempts: '../bad' },
+  ];
+  const html = queueView({ items: entries });
+  assert.match(html, /Original &lt;issue&gt;.*Three passes/);
+  assert.ok(html.includes('href="abc123123abc/round-1/receipt.json"'));
+  assert.ok(html.includes('href="../abc123123abc/receipt.json"'));
+  assert.equal(html.match(/Inspect evidence/g).length, 2);
+});
+
+test('A second author round reuses the conclusive Stryker baseline from a timeout replay', async (t) => {
+  const shift = input(t);
+  const row = shift.report.rows[0];
+  row.before = [{ ...guard, status: 'Timeout' }];
+  save(join(shift.dir, row.key, 'baseline.json'), row.before);
+  const actions = [];
+  const result = await followUp(shift, {
+    now: () => 1,
+    processItem: async ({ followUp: plan }) => {
+      actions.push([plan.action, plan.before[0].status]);
+      return { ...row, before: [guard], replay: { retryBaseline: true }, reason: 'No test proposed' };
+    },
+  });
+  assert.equal(result.counts.blocked, 1);
+  assert.deepEqual(actions, [
+    ['replay', 'Timeout'],
+    ['revise', 'Survived'],
+  ]);
 });

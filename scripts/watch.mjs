@@ -1,4 +1,4 @@
-import { reviewVersion } from '../src/pending-state.mjs';
+import { needsReview } from '../src/pending-state.mjs';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,10 +12,9 @@ const DEFAULT_ROOT = path.resolve(import.meta.dirname, '..');
 
 export function isDue(shift, now) {
   if (!shift.completed) return !shift.skip;
-  if (load(path.join(shift.dir, 'follow-up', 'finished.json'))?.version === reviewVersion) return false;
   const plan = load(path.join(shift.dir, 'plan.json'));
   return Boolean(
-    plan?.settings.deep && !plan.settings.characterize && now < plan.started + plan.settings.hours * 3600000,
+    needsReview(shift.dir, plan?.settings) && now < plan.started + plan.settings.hours * 3600000,
   );
 }
 

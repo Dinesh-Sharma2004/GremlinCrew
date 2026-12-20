@@ -57,7 +57,7 @@ On a local deep night or scheduled shift, the crew scans its own saved receipts.
 
 | Finding | Automatic action | When the crew stops |
 | --- | --- | --- |
-| Invalid inputs, failed probes or a weak test | Recheck documented types, retain usable cases and send the failure to Tirion. Probe up to three surviving behavioral mutations in each round. | Two rounds, the time budget or a verified result. |
+| Invalid inputs, failed probes or a weak test | Recheck documented types, retain usable cases and send the failure to Tirion. Probe up to three surviving behavioral mutations in each round. | Two rounds, the time budget or a verified result. An older worker blocked entirely by a now-corrected response format can receive one migration attempt. |
 | Timed-out mutation | Replay just that replacement in a disposable checkout with a 192 MB heap and a 5.5 second timeout. Restore the source on exit. | A repeat timeout or incomplete result blocks the file. Only conclusive replays qualify for a fresh Stryker baseline. |
 | Provider failure | Keep checkpoints and wait before retrying. | Follow-up waits are bounded. Expired credentials still require sign-in. |
 | Delayed PR analysis in an explicitly published run | Recheck the verified tree and the current PR head. Send a confirmed failed draft gate to Tirion under the original revision limit. | Five additional gate checks, a changed tree, a closed PR or the deadline. |

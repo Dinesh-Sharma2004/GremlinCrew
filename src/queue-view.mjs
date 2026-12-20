@@ -38,6 +38,13 @@ const order = {
   complete: 4,
 };
 
+function receiptLink(item) {
+  if (!/^[a-f0-9]{12}$/.test(item?.key ?? '')) return '';
+  if (item.status === 'review') return `<a href="../${item.key}/receipt.json">Inspect evidence</a>`;
+  if (item.status !== 'verified' || !Number.isSafeInteger(item.attempts) || item.attempts < 0) return '';
+  return `<a href="${item.key}/round-${item.attempts}/receipt.json">Inspect evidence</a>`;
+}
+
 export function queueView({ revision, counts, items }) {
   const rows = Array.isArray(items) ? items : [];
   const sorted = [...rows].sort((a, b) => (order[a?.status] ?? 5) - (order[b?.status] ?? 5));
@@ -55,11 +62,15 @@ export function queueView({ revision, counts, items }) {
   const body = sorted
     .map((item) => {
       const status = Object.hasOwn(labels, item?.status) ? item.status : 'unknown';
+      const finding =
+        item?.finding && item.finding !== item.reason
+          ? '<span class="finding">' + escapeHtml(item.finding) + '</span>'
+          : '';
       const retry =
         item?.nextAt == null || item.nextAt === ''
           ? ''
           : `<span class="retry">Next check ${escapeHtml(new Date(item.nextAt).toLocaleString())}</span>`;
-      return `<tr><td><span class="badge ${status === 'unknown' ? '' : status}">${escapeHtml(labels[status] ?? 'Unknown')}</span></td><td class="file">${escapeHtml(item?.file)}</td><td>${escapeHtml(item?.action)}</td><td class="reason">${escapeHtml(item?.reason)}${retry}</td></tr>`;
+      return `<tr><td><span class="badge ${status === 'unknown' ? '' : status}">${escapeHtml(labels[status] ?? 'Unknown')}</span></td><td class="file">${escapeHtml(item?.file)}${receiptLink(item)}</td><td>${escapeHtml(item?.action)}</td><td class="reason">${finding}${escapeHtml(item?.reason)}${retry}</td></tr>`;
     })
     .join('');
   return `<!doctype html>
@@ -91,7 +102,7 @@ th:first-child{width:145px}th:nth-child(2){width:22%}th:nth-child(3){width:13%}
 .badge.verified,.badge.complete{background:#e5f2ed;color:#27604e}
 .badge.review{background:#f8eedb;color:#765922}
 .badge.blocked{background:#f9e9e7;color:#8a403b}
-.retry{display:block;margin-top:5px;color:#587078;font-size:.78rem}
+.finding{display:block;color:#526771;margin-bottom:3px}.file a{display:block;width:fit-content;margin-top:4px;color:#1c6866;font-size:.78rem;font-weight:500}.retry{display:block;margin-top:5px;color:#587078;font-size:.78rem}
 .empty{padding:24px 18px;color:#526771}.note{margin:15px 0 0;color:#526771;font-size:.8rem}
 @media(max-width:760px){main{padding:20px 14px}header{align-items:flex-start;flex-direction:column}
 table,tbody,tr,td{display:block}thead{display:none}tr{padding:12px 14px;border-bottom:1px solid #eaf0f0}

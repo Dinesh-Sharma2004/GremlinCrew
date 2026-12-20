@@ -221,3 +221,30 @@ test('example mode needs no provider and respects characterization', async () =>
   assert.deepEqual(await design({ example: true, characterize: true }, ask), [{ args: [17] }]);
   assert.equal(prompts.length, 0);
 });
+
+test('An object return uses case objects with either prompt and repairs a malformed tuple automatically', async () => {
+  const model = provider(
+    new Error('Tirion exceeded its response budget'),
+    '[1,{"x":2}]',
+    '[{"args":[1],"expected":{"x":2}}]',
+  );
+  const source = '/** @returns {Object} */ export default function pair(x) {return {x:x+1};}';
+  const result = await design({ ...options, source }, model.ask);
+  assert.deepEqual(result, [{ args: [1], expected: { x: 2 } }]);
+  for (const prompt of model.prompts) {
+    assert.match(prompt, /array of case objects/);
+    assert.doesNotMatch(prompt, /expectedOriginalResult|Required 2 positions/);
+  }
+  assert.match(model.prompts.at(-1), /Do not use a tuple/);
+  const inputs = provider('[{"args":[1]}]');
+  assert.deepEqual(await design({ ...options, source, characterize: true }, inputs.ask), [{ args: [1] }]);
+  assert.doesNotMatch(inputs.prompts[0], /"expected"/);
+});
+
+test('Unsafe integers trigger smaller examples without relaxing the integer check', async () => {
+  const model = provider('[9007199254740992,1]', '[1,2]');
+  assert.deepEqual(await design(options, model.ask), [{ args: [1], expected: 2 }]);
+  assert.match(model.prompts[1], /Choose smaller inputs/);
+  const bad = provider('[9007199254740992,1]', '[9007199254740992,1]');
+  await assert.rejects(design(options, bad.ask), /safe JavaScript integers/);
+});

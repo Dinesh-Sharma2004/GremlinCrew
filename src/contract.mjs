@@ -31,6 +31,11 @@ function leadingDoc(doc) {
   return doc.slice(start, close + 2);
 }
 
+export function returnsObject(source) {
+  const comment = typeof source === 'string' ? signature(source)?.comment : null;
+  return comment ? /@returns?\s+\{[Oo]bject\}/.test(comment) : false;
+}
+
 export function returnsCallback(source) {
   const comment = typeof source === 'string' ? signature(source)?.comment : null;
   return comment ? /@returns?\s+\{[Ff]unction\}/.test(comment) : false;
@@ -75,7 +80,7 @@ export function integerRule(description) {
   if (typeof description !== 'string') return undefined;
 
   const text = description.toLowerCase().trim();
-  if (/^(?:a )?positive integer\b|\bmust be a positive integer\b/.test(text)) {
+  if (/^(?:a )?positive integer\b/.test(text) || /\bmust be a positive integer\b/.test(text)) {
     return (value) => Number.isSafeInteger(value) && value >= 1;
   }
 

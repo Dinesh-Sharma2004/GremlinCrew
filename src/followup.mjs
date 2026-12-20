@@ -3,7 +3,7 @@ import { mkdirSync, existsSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { design } from './designer.mjs';
+import { design, repairAdvice } from './designer.mjs';
 import { processFile } from './crew.mjs';
 import { journal, load, save } from './journal.mjs';
 import { due, nextState, reviewVersion } from './pending-state.mjs';
@@ -89,6 +89,20 @@ function outcomeOfError(error) {
   return { kind: 'blocked', reason: 'Verification failed. Inspect the isolated checkout and event log.' };
 }
 
+function planForRound(task, root, attempt) {
+  const { plan, row } = task;
+  if (attempt === 0 || plan.action !== 'replay') return plan;
+  const previous = load(join(root, row.key, 'round-0', 'receipt.json'));
+  if (
+    previous?.revision !== row.revision ||
+    previous.file !== row.file ||
+    !previous.replay?.retryBaseline ||
+    !previous.before?.length
+  )
+    throw Error('Missing remeasured baseline');
+  return { ...plan, action: 'revise', before: previous.before };
+}
+
 async function repairOne(task, state, ctx) {
   const { row, plan } = task;
   const { settings, root, deadline, now, processItem, ask } = ctx;
@@ -110,16 +124,39 @@ async function repairOne(task, state, ctx) {
     deadline,
     deep: true,
     author: guidedAuthor(plan, state, ask),
-    followUp: plan,
+    followUp: planForRound(task, root, attempt),
   });
   save(dest, result);
   return classify(result);
 }
 
+// Older prompts could make a valid reply impossible. Allow one corrected attempt
+// only if the final round never reached an executable probe.
+function retryFormat(folder, state) {
+  if (state?.status !== 'blocked' || state.attempts !== 2 || state.version !== undefined) return state;
+  const last = load(join(folder, 'round-1', 'receipt.json'));
+  const trials = last?.probes?.flatMap((p) => p.trials) ?? [];
+  if (
+    last?.status !== 'rejected' ||
+    last.passes ||
+    !trials.length ||
+    !trials.every(
+      (reason) =>
+        typeof reason === 'string' &&
+        reason.startsWith('Tirion returned invalid test data:') &&
+        repairAdvice(reason),
+    )
+  )
+    return state;
+  const updated = { ...state, status: 'retry', reason: repairAdvice(trials[0]), version: reviewVersion };
+  save(join(folder, 'state.json'), updated);
+  return updated;
+}
+
 function reviewSaved(root, row, plan) {
   const folder = join(root, row.key);
   const state = load(join(folder, 'state.json'));
-  if (state?.status !== 'verified') return state;
+  if (state?.status !== 'verified') return retryFormat(folder, state);
   const previous = join(folder, 'round-' + state.attempts);
   const receipt = load(join(previous, 'receipt.json'));
   if (receipt?.status === 'clean') return state;
@@ -148,7 +185,13 @@ function scan(shift, root) {
   const overview = [];
   for (const row of shift.report.rows) {
     const plan = contextFor(shift, row);
-    const entry = { file: row.file, key: row.key, action: plan.action, reason: plan.reason };
+    const entry = {
+      file: row.file,
+      key: row.key,
+      action: plan.action,
+      reason: plan.reason,
+      finding: plan.reason,
+    };
     overview.push(entry);
     if (['revise', 'replay', 'resume'].includes(plan.action)) {
       const state = reviewSaved(root, row, plan);
@@ -174,14 +217,18 @@ function snapshot(ctx) {
 
 async function advance(task, ctx) {
   const { row, plan } = task;
-  ctx.log('followup_decision', { file: row.file, action: plan.action, reason: plan.reason });
+  ctx.log('followup_decision', {
+    file: row.file,
+    action: plan.action,
+    reason: task.state?.reason || plan.reason,
+  });
   let outcome;
   try {
     outcome = await repairOne(task, task.state, ctx);
   } catch (error) {
     outcome = outcomeOfError(error);
   }
-  const next = nextState(task.state, outcome, ctx.now());
+  const next = { ...nextState(task.state, outcome, ctx.now()), version: reviewVersion };
   save(join(ctx.root, row.key, 'state.json'), next);
   task.state = next;
   ctx.log('followup_outcome', { file: row.file, ...next });

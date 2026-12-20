@@ -1,4 +1,16 @@
-export const reviewVersion = 2;
+import { join } from 'node:path';
+import { load } from './journal.mjs';
+
+export const reviewVersion = 3;
+
+export function needsReview(dir, settings) {
+  return Boolean(
+    settings?.deep &&
+    !settings.repo &&
+    !settings.characterize &&
+    load(join(dir, 'follow-up', 'finished.json'))?.version !== reviewVersion,
+  );
+}
 
 const MAX_ATTEMPTS = 2;
 const MAX_WAITS = 5;
