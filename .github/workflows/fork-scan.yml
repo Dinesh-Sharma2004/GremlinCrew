@@ -1,325 +1,75 @@
-name: Pinned benchmark PR 2
-
+name: Verify merged statistics reliability repairs
 on:
   push:
     branches:
-      - verify/statistics-pr-2
+      - verify/statistics-merged-2
 
 permissions:
   contents: read
-
 jobs:
-  sonarqube:
+  test:
+    name: Run the merged test suite and measure coverage
     if: github.repository == 'Dinesh-Sharma2004/GremlinCrew'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Dinesh-Sharma2004/simple-statistics
+          ref: dc1bbde4fc3acbcd3782781c3104368c960edbe4
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact merge commit and tested tree
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "dc1bbde4fc3acbcd3782781c3104368c960edbe4"
+          test "$(git rev-parse 'HEAD^{tree}')" = "618e23b8077db135f1e7f4d6f5b6d5fe1c1d09a8"
+          test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Test merged sources without scanner credentials
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund --no-save random-js@2.1.0 typescript@5.9.3 @biomejs/biome@2.6.3 c8@12.0.0
+          ln -s "$RUNNER_TEMP/tools/node_modules" node_modules
+          node node_modules/typescript/bin/tsc --skipLibCheck --noEmit
+          node node_modules/typescript/bin/tsc --noEmit --module nodenext --moduleResolution nodenext
+          node node_modules/@biomejs/biome/bin/biome check index.js src test
+          node --experimental-strip-types test/types.ts
+          node node_modules/c8/bin/c8.js --include 'src/*.js' --exclude 'test/**' --all --src src --reporter=lcovonly node --test --test-reporter=tap --experimental-test-isolation=none 'test/*.test.js' | tee "$RUNNER_TEMP/results"
+          grep -Fx '# pass 387' "$RUNNER_TEMP/results"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/results"
+          grep -Fx 'SF:src/permutation_test.js' coverage/lcov.info
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: merged-coverage
+          path: coverage/lcov.info
+          retention-days: 3
+          if-no-files-found: error
+  sonar:
+    name: Scan the merged benchmark main branch
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: Dinesh-Sharma2004/simple-statistics
-          ref: 9bc43aa4a9620d07f8bb8eb9e245f3b721eaba14
+          ref: dc1bbde4fc3acbcd3782781c3104368c960edbe4
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Verify pinned revision and changed paths
-        shell: bash
+      - name: Verify exact merge commit and tested tree
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "9bc43aa4a9620d07f8bb8eb9e245f3b721eaba14"
+          test "$(git rev-parse HEAD)" = "dc1bbde4fc3acbcd3782781c3104368c960edbe4"
           test "$(git rev-parse 'HEAD^{tree}')" = "618e23b8077db135f1e7f4d6f5b6d5fe1c1d09a8"
-          test "$(git rev-parse origin/main)" = "cc130a5adac67d13fe775d98739b6692aaee379a"
-          test "$(git diff --name-only origin/main HEAD | paste -sd, -)" = "src/gammaln.js,src/permutation_test.js,src/quickselect.js,test/minmax.test.js,test/quantile.test.js,test/sample_standard_deviation.test.js,test/sample_variance.test.js,test/types.ts"
-
-      - name: Load measured coverage of the three changed source files
-        shell: bash
-        run: |
-          cat > gremlin-lcov.info <<'LCOV'
-          SF:src/gammaln.js
-          DA:1,1
-          DA:2,1
-          DA:3,1
-          DA:4,1
-          DA:5,1
-          DA:6,1
-          DA:7,1
-          DA:8,1
-          DA:9,1
-          DA:10,1
-          DA:11,1
-          DA:12,1
-          DA:13,1
-          DA:14,1
-          DA:15,1
-          DA:16,1
-          DA:17,1
-          DA:18,1
-          DA:19,1
-          DA:20,1
-          DA:21,1
-          DA:22,1
-          DA:23,1
-          DA:24,1
-          DA:25,1
-          DA:26,2070751
-          DA:27,2070751
-          DA:28,2070751
-          DA:29,2
-          DA:30,2
-          DA:31,2070749
-          DA:32,2070749
-          DA:33,2070749
-          DA:34,2070749
-          DA:35,2070749
-          DA:36,2070749
-          DA:37,2070749
-          DA:38,2070751
-          DA:39,28990486
-          DA:40,28990486
-          DA:41,2070749
-          DA:42,2070749
-          DA:43,2070749
-          DA:44,2070749
-          DA:45,2070749
-          DA:46,2070751
-          DA:47,1
-          DA:48,1
-          LF:48
-          LH:48
-          BRDA:1,0,0,1
-          BRDA:26,1,0,2070751
-          BRDA:28,2,0,2
-          BRDA:31,3,0,2070749
-          BRDA:38,4,0,28990486
-          BRDA:41,5,0,2070749
-          BRF:6
-          BRH:6
-          end_of_record
-          SF:src/permutation_test.js
-          DA:1,1
-          DA:2,1
-          DA:3,1
-          DA:4,1
-          DA:5,1
-          DA:6,1
-          DA:7,1
-          DA:8,1
-          DA:9,1
-          DA:10,1
-          DA:11,1
-          DA:12,1
-          DA:13,1
-          DA:14,1
-          DA:15,1
-          DA:16,1
-          DA:17,1
-          DA:18,1
-          DA:19,1
-          DA:20,1
-          DA:21,1
-          DA:22,1
-          DA:23,1
-          DA:24,1
-          DA:25,1
-          DA:26,5
-          DA:27,5
-          DA:28,5
-          DA:29,4
-          DA:30,4
-          DA:31,5
-          DA:32,1
-          DA:33,1
-          DA:34,5
-          DA:35,5
-          DA:36,5
-          DA:37,2
-          DA:38,5
-          DA:39,1
-          DA:40,1
-          DA:41,1
-          DA:42,1
-          DA:43,4
-          DA:44,4
-          DA:45,4
-          DA:46,4
-          DA:47,4
-          DA:48,4
-          DA:49,4
-          DA:50,4
-          DA:51,4
-          DA:52,4
-          DA:53,4
-          DA:54,4
-          DA:55,4
-          DA:56,4
-          DA:57,4
-          DA:58,4
-          DA:59,4
-          DA:60,4
-          DA:61,4
-          DA:62,4
-          DA:63,5
-          DA:64,40000
-          DA:65,40000
-          DA:66,40000
-          DA:67,40000
-          DA:68,40000
-          DA:69,40000
-          DA:70,40000
-          DA:71,40000
-          DA:72,40000
-          DA:73,40000
-          DA:74,40000
-          DA:75,4
-          DA:76,4
-          DA:77,4
-          DA:78,4
-          DA:79,4
-          DA:80,5
-          DA:81,2
-          DA:82,20002
-          DA:83,12582
-          DA:84,12582
-          DA:85,20002
-          DA:86,2
-          DA:87,1
-          DA:88,10001
-          DA:89,10000
-          DA:90,10000
-          DA:91,10001
-          DA:92,1
-          DA:93,1
-          DA:94,1
-          DA:95,1
-          DA:96,1
-          DA:97,1
-          DA:98,1
-          DA:99,1
-          DA:100,1
-          DA:101,1
-          DA:102,1
-          DA:103,1
-          DA:104,1
-          DA:105,1
-          DA:106,1
-          LF:106
-          LH:106
-          BRDA:1,0,0,1
-          BRDA:26,1,0,5
-          BRDA:28,2,0,4
-          BRDA:31,3,0,1
-          BRDA:35,4,0,3
-          BRDA:36,5,0,2
-          BRDA:38,6,0,1
-          BRDA:43,7,0,4
-          BRDA:63,8,0,40000
-          BRDA:75,9,0,4
-          BRDA:80,10,0,2
-          BRDA:81,11,0,20002
-          BRDA:82,12,0,12582
-          BRDA:86,13,0,1
-          BRDA:87,14,0,10001
-          BRDA:88,15,0,10000
-          BRDA:94,16,0,10001
-          BRDA:96,17,0,1
-          BRDA:102,18,0,1
-          BRF:19
-          BRH:19
-          end_of_record
-          SF:src/quickselect.js
-          DA:1,1
-          DA:2,1
-          DA:3,1
-          DA:4,1
-          DA:5,1
-          DA:6,1
-          DA:7,1
-          DA:8,1
-          DA:9,1
-          DA:10,1
-          DA:11,1
-          DA:12,1
-          DA:13,1
-          DA:14,1
-          DA:15,1
-          DA:16,1
-          DA:17,140
-          DA:18,140
-          DA:19,140
-          DA:20,140
-          DA:21,140
-          DA:22,224
-          DA:23,224
-          DA:24,4
-          DA:25,4
-          DA:26,4
-          DA:27,4
-          DA:28,4
-          DA:29,4
-          DA:30,4
-          DA:31,4
-          DA:32,4
-          DA:33,4
-          DA:34,4
-          DA:35,4
-          DA:36,4
-          DA:37,224
-          DA:38,224
-          DA:39,224
-          DA:40,224
-          DA:41,224
-          DA:42,224
-          DA:43,224
-          DA:44,224
-          DA:45,224
-          DA:46,990
-          DA:47,990
-          DA:48,990
-          DA:49,990
-          DA:50,990
-          DA:51,990
-          DA:52,224
-          DA:53,224
-          DA:54,83
-          DA:55,83
-          DA:56,83
-          DA:57,83
-          DA:58,224
-          DA:59,224
-          DA:60,224
-          DA:61,224
-          DA:62,140
-          DA:63,1
-          DA:64,1574
-          DA:65,1574
-          DA:66,1574
-          DA:67,1574
-          DA:68,1574
-          DA:69,1
-          DA:70,1
-          LF:70
-          LH:70
-          BRDA:1,0,0,1
-          BRDA:17,1,0,140
-          BRDA:18,2,0,79
-          BRDA:21,3,0,224
-          BRDA:23,4,0,4
-          BRDA:29,5,0,3
-          BRDA:43,6,0,136
-          BRDA:45,7,0,990
-          BRDA:49,8,0,3464
-          BRDA:50,9,0,2245
-          BRDA:53,10,0,141
-          BRDA:54,11,0,83
-          BRDA:59,12,0,161
-          BRDA:60,13,0,154
-          BRDA:64,14,0,1574
-          BRF:15
-          BRH:15
-          end_of_record
-          LCOV
-
-      - name: SonarQube check
-        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+          test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: merged-coverage
+          path: coverage
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
@@ -329,9 +79,7 @@ jobs:
             -Dsonar.projectKey=Dinesh-Sharma2004_simple-statistics
             -Dsonar.sources=src,index.js
             -Dsonar.tests=test
-            -Dsonar.javascript.lcov.reportPaths=gremlin-lcov.info
-            -Dsonar.scm.revision=9bc43aa4a9620d07f8bb8eb9e245f3b721eaba14
-            -Dsonar.pullrequest.key=2
-            -Dsonar.pullrequest.branch=gremlin/sonar-reliability-cc130a5
-            -Dsonar.pullrequest.base=main
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.scm.revision=dc1bbde4fc3acbcd3782781c3104368c960edbe4
+            -Dsonar.branch.name=main
             -Dsonar.qualitygate.wait=true
