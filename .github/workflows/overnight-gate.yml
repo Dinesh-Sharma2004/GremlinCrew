@@ -1,0 +1,149 @@
+name: Overnight fork gate
+run-name: Crew ${{ inputs.head }} on ${{ inputs.base }} PR ${{ inputs.pull }}
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        required: true
+        type: string
+      base:
+        required: true
+        type: string
+      tree:
+        required: true
+        type: string
+      pull:
+        required: true
+        type: string
+      branch:
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  HEAD_SHA: ${{ inputs.head }}
+  BASE_SHA: ${{ inputs.base }}
+  TREE_SHA: ${{ inputs.tree }}
+  PR: ${{ inputs.pull }}
+  BRANCH: ${{ inputs.branch }}
+jobs:
+  test:
+    if: github.repository == 'Dinesh-Sharma2004/GremlinCrew' && github.ref == 'refs/heads/main' && github.actor == 'Dinesh-Sharma2004'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Dinesh-Sharma2004/simple-statistics
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify pinned contents and current base
+        id: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$TREE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE_SHA"
+          test "$(git rev-parse origin/main)" = "$BASE_SHA"
+          test ! -e sonar-project.properties
+          if [[ "$PR" == "0" ]]; then
+            test "$HEAD_SHA" = "$BASE_SHA"
+            test "$BRANCH" = main
+            echo "flags=-Dsonar.branch.name=main" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$PR" =~ ^[1-9][0-9]*$ && "$BRANCH" =~ ^gremlin/overnight-[a-f0-9]{16}$ ]]
+            test "$(git rev-parse "origin/$BRANCH")" = "$HEAD_SHA"
+            test "$(git ls-remote https://github.com/Dinesh-Sharma2004/simple-statistics.git "refs/pull/$PR/head" | cut -f1)" = "$HEAD_SHA"
+            git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+            git diff --no-renames --name-only -z "$BASE_SHA" HEAD > "$RUNNER_TEMP/paths"
+            count=0
+            while IFS= read -r -d '' path; do
+              [[ "$path" =~ ^(test/[A-Za-z0-9_-]+(\.test\.js|\.ts)|src/[A-Za-z0-9_-]+\.js)$ ]]
+              test -f "$path" && test ! -L "$path" || exit 1
+              count=$((count+1))
+            done < "$RUNNER_TEMP/paths"
+            (( count > 0 && count <= 12 ))
+            echo "flags=-Dsonar.pullrequest.key=$PR -Dsonar.pullrequest.branch=$BRANCH -Dsonar.pullrequest.base=main" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Test pinned sources without scanner credentials
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-audit --no-fund --no-save random-js@2.1.0 typescript@5.9.3 @biomejs/biome@2.6.3 c8@12.0.0
+          ln -s "$RUNNER_TEMP/tools/node_modules" node_modules
+          node node_modules/typescript/bin/tsc --skipLibCheck --noEmit
+          node node_modules/typescript/bin/tsc --noEmit --module nodenext --moduleResolution nodenext
+          node node_modules/@biomejs/biome/bin/biome check index.js src test
+          node --experimental-strip-types test/types.ts
+          node node_modules/c8/bin/c8.js --include 'src/*.js' --exclude 'test/**' --all --src src --reporter=lcovonly node --test --test-reporter=tap --experimental-test-isolation=none 'test/*.test.js' | tee "$RUNNER_TEMP/results"
+          awk '/^# pass / { if ($3 >= 387) ok=1 } END { exit !ok }' "$RUNNER_TEMP/results"
+          grep -Fx '# fail 0' "$RUNNER_TEMP/results"
+          grep -Fx 'SF:src/permutation_test.js' coverage/lcov.info
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: merged-coverage
+          path: coverage/lcov.info
+          retention-days: 3
+          if-no-files-found: error
+  sonar:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Dinesh-Sharma2004/simple-statistics
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify pinned contents and current base
+        id: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$TREE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$TREE_SHA"
+          test "$(git rev-parse origin/main)" = "$BASE_SHA"
+          test ! -e sonar-project.properties
+          if [[ "$PR" == "0" ]]; then
+            test "$HEAD_SHA" = "$BASE_SHA"
+            test "$BRANCH" = main
+            echo "flags=-Dsonar.branch.name=main" >> "$GITHUB_OUTPUT"
+          else
+            [[ "$PR" =~ ^[1-9][0-9]*$ && "$BRANCH" =~ ^gremlin/overnight-[a-f0-9]{16}$ ]]
+            test "$(git rev-parse "origin/$BRANCH")" = "$HEAD_SHA"
+            test "$(git ls-remote https://github.com/Dinesh-Sharma2004/simple-statistics.git "refs/pull/$PR/head" | cut -f1)" = "$HEAD_SHA"
+            git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"
+            git diff --no-renames --name-only -z "$BASE_SHA" HEAD > "$RUNNER_TEMP/paths"
+            count=0
+            while IFS= read -r -d '' path; do
+              [[ "$path" =~ ^(test/[A-Za-z0-9_-]+(\.test\.js|\.ts)|src/[A-Za-z0-9_-]+\.js)$ ]]
+              test -f "$path" && test ! -L "$path" || exit 1
+              count=$((count+1))
+            done < "$RUNNER_TEMP/paths"
+            (( count > 0 && count <= 12 ))
+            echo "flags=-Dsonar.pullrequest.key=$PR -Dsonar.pullrequest.branch=$BRANCH -Dsonar.pullrequest.base=main" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: merged-coverage
+          path: coverage
+      - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+        with:
+          args: >-
+            -Dsonar.organization=dinesh-sharma2004
+            -Dsonar.projectKey=Dinesh-Sharma2004_simple-statistics
+            -Dsonar.sources=src,index.js
+            -Dsonar.tests=test
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.scm.revision=${{ inputs.head }}
+            ${{ steps.target.outputs.flags }}
+            -Dsonar.qualitygate.wait=true
