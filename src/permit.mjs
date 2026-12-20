@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, lstatSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
 export const repo = 'Dinesh-Sharma2004/simple-statistics';
@@ -104,7 +104,15 @@ export function authorize(runs, permit, answer) {
 }
 
 export function inspectPermit(runs, id) {
-  const dir = directory(runs, id);
+  directory(runs, id);
+  const entry = readdirSync(runs, { withFileTypes: true }).find(
+    (item) => item.name === id && item.isDirectory(),
+  );
+  if (!entry) throw Error('Unknown or unsafe approval directory');
+  const dir = join(runs, entry.name);
+  for (const name of ['approval.json', 'state.json']) {
+    if (!lstatSync(join(dir, name)).isFile()) throw Error('Invalid approval file');
+  }
   const approval = read(join(dir, 'approval.json'));
   const permit = approval?.permit;
   const state = read(join(dir, 'state.json'));

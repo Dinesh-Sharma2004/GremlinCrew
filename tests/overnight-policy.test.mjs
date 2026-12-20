@@ -264,3 +264,34 @@ test('a stale workflow or unacknowledged dispatch cannot generate unbounded scan
   await scanStatus(ctx, inputs);
   await assert.rejects(scanStatus(ctx, inputs), /limit/);
 });
+
+test('credential helper ignores inherited executables, configuration and unrelated secrets', async () => {
+  const { credentialEnvironment } = await import('../src/night-access.mjs');
+  const { installedGit } = await import('../studio/viewer.mjs');
+  const binary = installedGit(false, undefined, (path) => path === '/usr/bin/git');
+  assert.equal(binary, '/usr/bin/git');
+  assert.throws(() => installedGit(false, undefined, () => false), /No trusted/);
+  const env = credentialEnvironment(binary, {
+    PATH: 'untrusted',
+    Path: 'untrusted',
+    HOME: 'home',
+    GIT_CONFIG: 'untrusted',
+    SONAR_TOKEN: 'private',
+  });
+  assert.doesNotMatch(env.PATH, /untrusted/);
+  assert.equal(env.Path, undefined);
+  assert.equal(env.HOME, 'home');
+  assert.equal(env.SONAR_TOKEN, undefined);
+  assert.equal(env.GIT_CONFIG, undefined);
+  assert.equal(env.GCM_INTERACTIVE, 'Never');
+});
+
+test('only a named local directory with a matching permit may start a worker', async (t) => {
+  const { inspectPermit } = await import('../src/permit.mjs');
+  const { dir, permit } = approved(t);
+  assert.throws(() => inspectPermit(dir, '../' + permit.id), /Invalid runs/);
+  const path = 'overnight-0000000000000000';
+  writeFileSync(join(dir, path), 'untrusted');
+  assert.throws(() => inspectPermit(dir, path), /unsafe/);
+  assert.deepEqual(inspectPermit(dir, permit.id), permit);
+});

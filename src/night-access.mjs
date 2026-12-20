@@ -3,7 +3,8 @@ import { git } from './process.mjs';
 import { repo, crew, project, assertAllowed } from './permit.mjs';
 import { reliabilitySnapshot } from './remote.mjs';
 
-import { join } from 'node:path';
+import { join, dirname, delimiter } from 'node:path';
+import { installedGit } from '../studio/viewer.mjs';
 import { load } from './journal.mjs';
 export const readyQuery =
   'mutation Ready($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{number isDraft}}}';
@@ -67,11 +68,25 @@ function operation(args) {
   throw Error('Unexpected write operation');
 }
 
+export function credentialEnvironment(binary, source = process.env) {
+  const folder = dirname(binary);
+  const helpers =
+    process.platform === 'win32'
+      ? [folder, join(folder, '..', 'mingw64', 'bin'), join(folder, '..', 'usr', 'bin')]
+      : [folder, '/usr/bin', '/bin'];
+  const allowed =
+    /^(systemroot|windir|temp|tmp|userprofile|appdata|localappdata|home|homedrive|homepath|programdata|programfiles(\(x86\))?|lang)$/i;
+  const env = Object.fromEntries(Object.entries(source).filter(([key]) => allowed.test(key)));
+  return { ...env, PATH: helpers.join(delimiter), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' };
+}
+
 function token() {
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
-  const result = spawnSync('git', ['credential', 'fill'], {
+  const binary = installedGit();
+  const result = spawnSync(binary, ['credential', 'fill'], {
     input: 'protocol=https\nhost=github.com\nusername=' + repo.split('/')[0] + '\n\n',
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' },
+    env: credentialEnvironment(binary),
+    shell: false,
     timeout: 20000,
     encoding: 'utf8',
     windowsHide: true,

@@ -126,6 +126,16 @@ function benchmarkGitBinary(windows, runner, env, available) {
   return registered && available(registered) ? registered : undefined;
 }
 
+export function installedGit(
+  windows = process.platform === 'win32',
+  runner = execFileSync,
+  available = executableGit,
+) {
+  const binary = benchmarkGitBinary(windows, runner, gitEnvironment(windows), available);
+  if (!binary) throw Error('No trusted Git installation');
+  return binary;
+}
+
 function runBenchmarkGit(binary, target, args, input, runner, env) {
   return runner(binary, ['-C', target, ...args], {
     input,

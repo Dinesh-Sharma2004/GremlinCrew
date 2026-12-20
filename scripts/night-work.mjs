@@ -21,7 +21,7 @@ export async function work(
   } = {},
 ) {
   const permit = inspectPermit(runs, id);
-  const dir = join(runs, id);
+  const dir = join(runs, permit.id);
   assertAllowed(runs, permit, 'local', clock());
   if (existsSync(join(dir, 'worker-done.json'))) return;
   const { target, revision, deadline } = permit;
@@ -37,7 +37,7 @@ export async function work(
       : { proposed: 0, held: [], files: [] };
     save(marker, result);
   }
-  const workId = id + '-work';
+  const workId = permit.id + '-work';
   const hours = (deadline - permit.started) / 3600000;
   const args = readArgs([
     '--config',
