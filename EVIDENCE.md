@@ -70,3 +70,17 @@ The GitHub app did not post a matching check on the fork. Gremlin Crew therefore
 ### Separate recovery recording
 
 During the recorded dispatch fixture on December 20 at 08:09 UTC, the recovery script terminated its own worker after the third suite pass. Omega resumed at Judge, reused the staging step and all three suite passes, ran the mutation retest and produced one receipt. The verifier counted four reuses and zero repeated completed steps. This fixture used a fixed case. The [eight-hour unattended evidence](runs/public-night-02/report.json) is a separate shift on December 18 and 19.
+
+## Reliability repair on the fork
+
+On December 20, the benchmark at cc130a5 had a C reliability rating and 31 open reliability issues. The first review held two test files because the abbreviated comparison omitted repeated lines. A second review used complete before-and-after files and reused the other six approvals. The resulting patch changed three production and five test files. The original 380 tests passed. Registering seven existing assertions raised the count to 387, all passing on three runs. A separate comparison checked 10,000 log-gamma values, 52 quickselect cases and 24 seeded permutation cases against the original.
+
+[PR #2](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/2) initially had [no imported coverage](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50628487487). A [second scan](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50628737295) measured the same PR head with real LCOV. The default Node reporter skipped a production file named permutation_test.js. Explicit source inclusion with c8 covered all three changed modules. Publication, scan setup and the final merge were supervised. The crew did not authorize its own merge.
+
+The [merge commit](https://github.com/Dinesh-Sharma2004/simple-statistics/commit/dc1bbde4fc3acbcd3782781c3104368c960edbe4) had the tested tree. [GitHub-hosted verification](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50629871967) ran both TypeScript configurations, executed the typed examples, ran Biome and passed all 387 tests. A separate job scanned that merged revision. [Overall SonarQube reliability](https://sonarcloud.io/summary/overall?id=Dinesh-Sharma2004_simple-statistics&branch=main) reached A with zero open reliability findings. The quality gate passed.
+
+## Automatic follow-up of the 104-file shift
+
+The separate follow-up recorded 72 Omega workflow completions and 703 completed steps without a repeated completed step. Of 166 isolated timeout replays, 135 timed out again, 30 remained inconclusive and one failed tests. All 49 disposable source trees were restored. Those partial results did not upgrade the mutation scores.
+
+The final queue had 23 complete files, seven awaiting human review, three locally verified test repairs and 71 blocked files. The new tests checked gamma at negative one half and the horizontal lines in unweighted and weighted regression. Each passed 381 tests three times. A prior reservoir-sampling candidate used a fractional count and was excluded on revalidation. The next supervisor tick was idle.

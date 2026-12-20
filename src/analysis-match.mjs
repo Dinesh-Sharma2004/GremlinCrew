@@ -1,6 +1,11 @@
 export async function confirmedAnalysis(api, project, repo, pr) {
   if (pr?.state !== 'open' || pr.draft !== false) return null;
 
+  return observedAnalysis(api, project, repo, pr);
+}
+
+export async function observedAnalysis(api, project, repo, pr) {
+  if (pr?.state !== 'open') return null;
   const number = pr.number;
   if (!Number.isSafeInteger(number) || number <= 0) return null;
 

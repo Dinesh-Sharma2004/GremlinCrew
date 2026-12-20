@@ -10,6 +10,7 @@
     "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "demo": "node src/cli.mjs --demo",
     "shift": "node scripts/nightly.mjs",
+    "repair": "node --env-file-if-exists=.env scripts/repair.mjs",
     "watch": "node --env-file-if-exists=.env scripts/watch.mjs",
     "verify-log": "node scripts/verify-log.mjs",
     "night": "node --env-file-if-exists=.env src/cli.mjs --night",
@@ -28,6 +29,13 @@
     "typescript": "5.9.3"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.3",
+    "c8": "12.0.0",
     "prettier": "3.10.3"
+  },
+  "overrides": {
+    "minimatch": "11.0.19",
+    "glob": "14.0.9",
+    "qs": "6.17.2"
   }
 }

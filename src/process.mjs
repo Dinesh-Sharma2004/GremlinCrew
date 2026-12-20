@@ -7,7 +7,7 @@ const stryker = fileURLToPath(
   new URL('../node_modules/@stryker-mutator/core/bin/stryker.js', import.meta.url),
 );
 const tests = ['--test', '--experimental-test-isolation=none', 'test/*.test.js'];
-export function invoke(cwd, exe, args, { timeout = 90000, log, allowFailure = false } = {}) {
+export function invoke(cwd, exe, args, { timeout = 90000, log, input, allowFailure = false } = {}) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([key]) =>
       /^(path|systemroot|temp|tmp|home|userprofile|comspec|windir|pathext|localappdata|appdata|lang|programfiles|programfiles\(x86\)|homedrive|homepath|number_of_processors|processor_architecture)$/i.test(
@@ -19,6 +19,7 @@ export function invoke(cwd, exe, args, { timeout = 90000, log, allowFailure = fa
     cwd,
     env: { ...env, GIT_TERMINAL_PROMPT: '0' },
     shell: false,
+    input,
     encoding: 'utf8',
     windowsHide: true,
     maxBuffer: 12e6,

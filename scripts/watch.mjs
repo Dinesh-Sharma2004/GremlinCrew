@@ -48,7 +48,25 @@ export function tick({
   return 'failed';
 }
 
-export function watch(run = tick, schedule = setInterval) {
+export function supervise({
+  project = process.env.SONAR_PROJECT_KEY,
+  spawn = spawnSync,
+  run = tick,
+  root = DEFAULT_ROOT,
+} = {}) {
+  if (project) {
+    const result = spawn(process.execPath, ['--env-file-if-exists=.env', 'scripts/repair.mjs'], {
+      cwd: root,
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+    if (result.status !== 0)
+      console.error('Reliability pass paused. Saved steps will be checked again on the next scan.');
+  }
+  return run();
+}
+
+export function watch(run = supervise, schedule = setInterval) {
   const check = () => {
     try {
       console.log('Watcher', run());

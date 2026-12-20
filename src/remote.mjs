@@ -21,7 +21,7 @@ async function json(url, token, method = 'GET', body, optional = false) {
   return r.json();
 }
 
-const sonar = (route, params) =>
+export const sonar = (route, params) =>
   json(sonarBase + route + '?' + new URLSearchParams(params), process.env.SONAR_TOKEN);
 
 async function pages(api, route, query, field) {
@@ -47,6 +47,27 @@ async function analysisKey(project, revision, api) {
       'SonarQube analysis does not match the target revision. Check SONAR_PROJECT_KEY and scan the pinned checkout.',
     );
   return latest.key;
+}
+
+export async function reliabilitySnapshot(project, revision, api = sonar) {
+  const analysis = await analysisKey(project, revision, api);
+  const issues = await pages(
+    api,
+    'issues/search',
+    { componentKeys: project, issueStatuses: 'OPEN,CONFIRMED', impactSoftwareQualities: 'RELIABILITY' },
+    'issues',
+  );
+  if ((await analysisKey(project, revision, api)) !== analysis)
+    throw Error('Analysis changed during repair scan');
+  const prefix = project + ':';
+  const mapped = issues
+    .map(({ component, rule, textRange, key }) => {
+      if (!component?.startsWith(prefix) || !key) throw Error('Mismatched SonarQube issue');
+      return { file: component.slice(prefix.length), rule, textRange, key };
+    })
+    .sort((a, b) => a.key.localeCompare(b.key));
+  if (new Set(mapped.map((i) => i.key)).size !== mapped.length) throw Error('Duplicate SonarQube issue');
+  return { analysis, revision, project, issues: mapped };
 }
 
 export async function scoutMetrics(project, api = sonar, revision) {

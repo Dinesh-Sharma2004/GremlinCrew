@@ -80,3 +80,7 @@ Tirion Build with OpenAI drafted the isolated replay in sess_1f49818bd1f3aeec, t
 The independent assistant integrated these components with the Omega workflow, revised parsing and recovery rules, added the feedback loop and tests, and checked the real benchmark PR in read-only mode. The initial 104-file run predates this follow-up. Follow-up results remain separate from the original shift duration and counts.
 
 Tirion Build session sess_6f3b79a5f4df52e1 drafted a correction for invalid object responses and unsafe integer proposals. The integration uses only the exported function's own documented return type. The [first CI run](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50625762691) caught ambiguous regex precedence and a global NaN reference. Tirion Build session sess_868de46e846059c7 supplied both line fixes from those SonarQube findings.
+
+## Reliability repairs
+
+Tirion Build with OpenAI drafted the location checks and transformation rules in sess_71e6bdf752b5fa81 and the repair workflow in sess_0f59ed2e528b25ac. The independent assistant corrected offsets, generalized the guards, integrated real Omega checkpointing and added verification, coverage, read-only PR matching and regression tests. Tirion reviewed the candidate files during the benchmark run. The [benchmark record](EVIDENCE.md#reliability-repair-on-the-fork) distinguishes the automatic work from publication and merge decisions.

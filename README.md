@@ -2,7 +2,11 @@
 
 Gremlin Crew finds places where a test suite misses a small code change. It asks [Tirion](https://www.tirioncode.com/) for new test inputs, uses [Stryker](https://stryker-mutator.io/docs/stryker-js/introduction/) to check the result, and leaves a test-only patch for review. Five roles run on [Future AGI Omega](https://github.com/future-agi/omega). The team can start a shift without selecting files or writing prompts.
 
+With a configured SonarQube project, the [source repair workflow](#source-repairs-from-sonarqube) also fixes supported reliability issues in an isolated checkout.
+
 ### Evidence from real runs
+
+- **[Merged reliability repairs](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/2)** brought the benchmark from 31 open reliability findings to zero and from C to A. [GitHub Actions](https://github.com/Dinesh-Sharma2004/GremlinCrew/actions/runs/50629871967) verified all 387 tests and scanned the merged commit.
 
 - **[Eight-hour shift](runs/public-night-02/report.json)** completed 100 of 104 files. The timestamp verifier found no repeated completed steps.
 - **[Generated PR](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1)** raised logit mutation detection from 10/14 to 14/14. All 383 tests passed three times. The [PR quality gate](https://sonarcloud.io/summary/new_code?id=Dinesh-Sharma2004_simple-statistics&pullRequest=1) passed in a supervised scan. The GitHub app check was absent. The later read-only check verified the matching gate without changing the PR.
@@ -50,6 +54,21 @@ npm run watch
 It checks immediately and every ten minutes while the terminal stays open. It starts the local queue, resumes an interrupted worker and skips a live owner. Five consecutive failed launches for a shift stop automatic restarts. Ctrl+C stops the foreground supervisor. No service is installed. Use the scheduled option below for recovery after the host restarts.
 
 For a single unattended run, use `npm run night`. For one automatically selected file, use `npm run pilot`. These commands keep patches local. A new queue ranks files by churn, configured SonarQube findings and previous results for the same revision. A second night command can finish pending work on a completed same-day queue without replaying the original file list.
+
+### Source repairs from SonarQube
+
+The supervisor checks the configured project for open reliability findings before each local shift check. Use `npm run repair` to check once without starting a mutation shift. Set `GREMLIN_TARGET` to a trusted local checkout and `SONAR_PROJECT_KEY` to its own project in the ignored `.env`. The Git revision must match the latest Sonar analysis. The watcher reads local commits. It never pulls unreviewed remote code.
+
+Omega coordinates a separate workflow in `runs/reliability-*/`. Scout groups the issues by file. Gremlin verifies the original checkout in isolation. Author prepares constrained edits and asks Tirion for an approval or a hold. Judge compares the diff against the approved changes and reruns the suite three times. Reporter saves `repair.patch` and `receipt.json`. The verification includes Biome, TypeScript where configured, the benchmark's typed examples when present, and a measured LCOV report. Failed checks stop the batch. A follow-up scan reuses completed steps.
+
+| Supported finding | Allowed repair |
+| --- | --- |
+| S6534 | Shorten a decimal literal only if JavaScript stores exactly the same number. |
+| S3403 | Preserve nullish array bounds or clarify an undefined-only documented count default. |
+| S8784 | Wrap a supported suite-level exception assertion in a named Node test. |
+| S2201 and S905 | Check the type and runtime value of supported numeric examples. |
+
+Unsupported shapes are held. No model output is executed as code. These rules apply to the supported Node project layout. They do not turn an arbitrary finding into permission to rewrite the repository. A patch is local until separately published. For an existing public PR, the read-only check verifies the base, current head, complete changed-file list, matching blobs and Sonar analysis twice before recording gate evidence in `publication.json`. It cannot mark a draft ready or merge it. A passing gate for new code and a new overall project rating require separate analyses.
 
 ### Automatic follow-up
 
