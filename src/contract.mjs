@@ -71,14 +71,40 @@ function signature(source) {
   return null;
 }
 
+export function integerRule(description) {
+  if (typeof description !== 'string') return undefined;
+
+  const text = description.toLowerCase().trim();
+  if (/^(?:a )?positive integer\b|\bmust be a positive integer\b/.test(text)) {
+    return (value) => Number.isSafeInteger(value) && value >= 1;
+  }
+
+  if (
+    /\bcount of how many elements\b/.test(text) ||
+    /\bnumber of (?:items|trials|desired classes|clusters|values)\b/.test(text)
+  ) {
+    return (value) => Number.isSafeInteger(value) && value >= 0;
+  }
+
+  if (/^(?:an )?integer\b/.test(text)) {
+    return (value) => Number.isSafeInteger(value);
+  }
+
+  return undefined;
+}
 function annotatedParams(source) {
   const spec = typeof source === 'string' && signature(source);
   if (!spec) return null;
   const tags = spec.comment.matchAll(/@param\s+\{([^{}]+)\}\s+(\[?)([\w$]+)/g);
-  for (const [, type, optional, name] of tags) {
+  for (const tag of tags) {
+    const [, type, optional, name] = tag;
     const param = spec.params.find((entry) => entry.name === name);
     if (!param) continue;
     param.type = type.trim();
+    const description = spec.comment
+      .slice(tag.index + tag[0].length, tag.index + tag[0].length + 180)
+      .split(/[\n@]/, 1)[0];
+    if (param.type === 'number') param.integer = integerRule(description);
     param.optional = Boolean(optional) || param.defaulted;
     param.callback = param.type.toLowerCase() === 'function';
   }
@@ -116,9 +142,9 @@ export function acceptsArguments(source, args) {
   const params = annotatedParams(source);
   if (!params) return true;
   if (args.length > params.length) return false;
-  return params.every(({ type, optional, callback }, index) => {
+  return params.every(({ type, optional, callback, integer }, index) => {
     if (!type || (optional && index >= args.length)) return true;
-    return !callback && matches(args[index], type);
+    return !callback && matches(args[index], type) && (!integer || integer(args[index]));
   });
 }
 

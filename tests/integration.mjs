@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, cpSync, mkdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { git, initFixture } from '../src/process.mjs';
-import { processFile } from '../src/crew.mjs';
+import { followUp } from '../src/followup.mjs';
+import { processFile, createCrew } from '../src/crew.mjs';
 test('Real Stryker rejects a surviving comparison then catches it after an added test', async () => {
   const marker = 'ci-' + Date.now();
   const argv = process.argv;
@@ -159,5 +160,93 @@ test('A failure in the unchanged target stops Omega before proposals, mutation s
   assert.match(readFileSync(join(dir, 'original.log'), 'utf8'), /existing bug/);
   const log = readFileSync(join(dir, 'events.jsonl'), 'utf8');
   assert.doesNotMatch(log, /"step":"(baseline|author|judge|reporter)"/);
+  assert.equal(git(target, 'status', '--porcelain'), '');
+});
+
+test('A late failed draft analysis automatically sends its findings back for a verified revision exactly once', async () => {
+  const id = 'late-' + Date.now(),
+    dir = resolve('runs', id),
+    target = join(dir, 'fixture');
+  mkdirSync(dir, { recursive: true });
+  cpSync(resolve('example'), target, { recursive: true });
+  initFixture(target);
+  const pr = 'https://github.com/team/demo/pull/3';
+  const issues = [{ line: 1, rule: 'test', message: 'Cover both sides' }];
+  let calls = 0;
+  const options = {
+    dir,
+    id,
+    key: '112233440099',
+    target,
+    revision: git(target, 'rev-parse', 'HEAD'),
+    item: { file: 'src/dispatch.js' },
+    author: async ({ feedback }) => {
+      if (calls) assert.deepEqual(feedback, issues);
+      calls++;
+      return [
+        { args: [17], expected: 'tomorrow' },
+        ...(calls > 1 ? [{ args: [12], expected: 'today' }] : []),
+      ];
+    },
+    publish: async (row) =>
+      row.attempt ? { pr, gate: 'OK', ready: true } : { pr, gate: 'pending', ready: false },
+  };
+  const held = await processFile(options);
+  assert.equal(held.status, 'held');
+  const { recordLateFailure } = createCrew(options);
+  assert.throws(() => recordLateFailure({ ...held, tree: 'moved' }, issues), /saved draft/);
+  const revised = await recordLateFailure(held, issues);
+  assert.equal(revised.status, 'ready');
+  assert.equal(revised.passes, 3);
+  assert.equal(revised.attempt, 1);
+  assert.equal(revised.verdict.newScore, 100);
+  assert.equal(calls, 2);
+});
+
+test('Omega discovers an unresolved receipt and verifies its replacement with real Stryker without remeasuring the baseline', async () => {
+  const id = 'repair-' + Date.now(),
+    dir = resolve('runs', id),
+    target = join(dir, 'fixture');
+  mkdirSync(dir, { recursive: true });
+  cpSync(resolve('example'), target, { recursive: true });
+  initFixture(target);
+  const key = 'f00100000034',
+    revision = git(target, 'rev-parse', 'HEAD');
+  const first = await processFile({
+    id,
+    key,
+    revision,
+    dir: join(dir, key),
+    target,
+    deep: true,
+    item: { file: 'src/dispatch.js' },
+    author: async () => [],
+  });
+  assert.equal(first.status, 'rejected');
+  let calls = 0;
+  const options = {
+    dir,
+    deadline: Infinity,
+    settings: { revision, target, deep: true },
+    report: { rows: [first] },
+  };
+  const services = {
+    ask: async ({ feedback }) => {
+      assert.match(feedback.join(' '), /previous proposal/);
+      calls++;
+      return [{ args: [17], expected: 'tomorrow' }];
+    },
+  };
+  const summary = await followUp(options, services);
+  assert.equal(summary.counts.verified, 1);
+  const output = join(dir, 'follow-up', key, 'round-0');
+  const receipt = JSON.parse(readFileSync(join(output, 'receipt.json')));
+  assert.equal(receipt.verdict.gains.length, 1);
+  assert.equal(receipt.passes, 3);
+  const log = readFileSync(join(output, 'events.jsonl'), 'utf8');
+  assert.match(log, /reuse_baseline/);
+  assert.doesNotMatch(log, /"step":"baseline"/);
+  assert.deepEqual(await followUp(options, services), summary);
+  assert.equal(calls, 1);
   assert.equal(git(target, 'status', '--porcelain'), '');
 });

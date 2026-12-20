@@ -10,6 +10,7 @@
     "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "demo": "node src/cli.mjs --demo",
     "shift": "node scripts/nightly.mjs",
+    "watch": "node --env-file-if-exists=.env scripts/watch.mjs",
     "verify-log": "node scripts/verify-log.mjs",
     "night": "node --env-file-if-exists=.env src/cli.mjs --night",
     "pilot": "node --env-file-if-exists=.env src/cli.mjs --pilot",

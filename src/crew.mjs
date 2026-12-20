@@ -8,6 +8,7 @@ import { compile } from './author.mjs';
 import { describe, survived, inconclusiveReason } from './gremlin.mjs';
 import { judge, guard } from './judge.mjs';
 import { createProbe, explore, observeOriginal } from './probes.mjs';
+import { replayTimeouts } from './replay.mjs';
 import { eligible } from './night.mjs';
 import { requiresCallback, returnsCallback } from './contract.mjs';
 import { invalidProposal } from './retry.mjs';
@@ -42,7 +43,9 @@ export function createCrew({
   deadline = Infinity,
   author = design,
   afterStep,
+  followUp,
 }) {
+  if (followUp && publish) throw Error('Follow-up verification requires a local checkout');
   const { file } = item;
   const work = join(dir, 'work');
   const branch = 'gremlin/' + id + '-' + key;
@@ -78,8 +81,20 @@ export function createCrew({
     if (!suite(work, join(dir, 'original.log'))) throw Error('The unchanged suite is failing');
     return item;
   }
+  async function baseline() {
+    if (!followUp?.before?.length) return measure('baseline');
+    if (followUp.action === 'replay') {
+      if (git(work, 'rev-parse', 'HEAD') !== revision) throw Error('Replay revision changed');
+      const replay = await once('replay', () =>
+        replayTimeouts({ work, file, before: followUp.before, once, log, deadline, now }),
+      );
+      if (replay.retryBaseline) return measure('baseline');
+    }
+    log('reuse_baseline', { file, mutations: followUp.before.length });
+    return followUp.before;
+  }
   async function gremlin() {
-    const before = await measure('baseline');
+    const before = await baseline();
     log('mutants', { count: before.length, survivors: before.filter(survived).length });
     return before;
   }
@@ -91,7 +106,7 @@ export function createCrew({
       author,
       source,
       file,
-      before,
+      before: followUp ? followUp.focus(before) : before,
       once,
       log,
       deadline,
@@ -183,11 +198,24 @@ export function createCrew({
     if (!safe()) throw Error('Diff changed during commit');
     return { ...result, commit: revisionId, tree: git(work, 'rev-parse', 'HEAD^{tree}') };
   }
+  function recordLateFailure(row, issues) {
+    const attempt = row.attempt;
+    if (!publish || !Number.isInteger(attempt) || attempt < 0 || attempt > 2)
+      throw Error('Invalid gate retry');
+    const prior = read('remote-' + attempt);
+    const local = read('verdict-' + attempt);
+    if (!local?.tree || row.tree !== local.tree || prior?.gate !== 'pending' || prior.pr !== row.pr)
+      throw Error('Gate does not match a saved draft');
+    save(join(dir, 'late-gate-' + attempt + '.json'), { ...prior, gate: 'ERROR', issues });
+    return assess();
+  }
+
   async function assess() {
     const before = read('gremlin');
     let row = { ...base, before, gate: publish ? 'pending' : 'unconfigured' };
     const initial = read('author');
     if (initial.probes) row.probes = initial.probes;
+    if (followUp?.action === 'replay') row.replay = read('replay');
     const uncertainty = inconclusiveReason(before);
     if (uncertainty) return stop(row, 'rejected', uncertainty);
     if (!before.length) return stop(row, 'rejected', 'No mutations available to measure');
@@ -203,7 +231,8 @@ export function createCrew({
       if (local.verdict.reason) return stop(row, 'rejected', local.verdict.reason);
       if (!publish)
         return stop(row, 'held', 'Local checks passed. Publication is off and no PR gate was verified.');
-      const result = await once('remote-' + attempt, () => publish(row, log));
+      const result =
+        read('late-gate-' + attempt) ?? (await once('remote-' + attempt, () => publish(row, log)));
       row = { ...row, gate: result.gate, pr: result.pr };
       if (result.ready && result.gate === 'OK') return stop(row, 'ready', null);
       if (result.gate !== 'ERROR')
@@ -238,7 +267,7 @@ export function createCrew({
       };
     },
   };
-  return { model, checkpoint, onEvent, log, read };
+  return { model, checkpoint, onEvent, log, read, recordLateFailure };
 }
 
 export async function processFile(options) {

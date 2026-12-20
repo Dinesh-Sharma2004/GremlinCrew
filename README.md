@@ -5,7 +5,7 @@ Gremlin Crew finds places where a test suite misses a small code change. It asks
 ### Evidence from real runs
 
 - **[Eight-hour shift](runs/public-night-02/report.json)** completed 100 of 104 files. The timestamp verifier found no repeated completed steps.
-- **[Generated PR](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1)** raised logit mutation detection from 10/14 to 14/14. All 383 tests passed three times. The [PR quality gate](https://sonarcloud.io/summary/new_code?id=Dinesh-Sharma2004_simple-statistics&pullRequest=1) passed in a supervised scan. The GitHub app check was absent, so automatic approval stayed pending.
+- **[Generated PR](https://github.com/Dinesh-Sharma2004/simple-statistics/pull/1)** raised logit mutation detection from 10/14 to 14/14. All 383 tests passed three times. The [PR quality gate](https://sonarcloud.io/summary/new_code?id=Dinesh-Sharma2004_simple-statistics&pullRequest=1) passed in a supervised scan. The GitHub app check was absent. The later read-only check verified the matching gate without changing the PR.
 - **[Latest shift](runs/public-night-03/report.json)** finished all 104 files in 119 minutes. [Manual review](REVIEW.md) recommended 7 of 23 held patches. The [recording guide](DEMO.md) covers Judge reusing four saved steps on a separate example.
 
 **Example morning brief** (illustrative data)
@@ -41,9 +41,32 @@ Open `runs/first/index.html`. It is self-contained. The dispatch example uses a 
 
 ## Unattended runs
 
-After [setting up Tirion and a trusted checkout](#run-with-tirion), use `npm run pilot` for one automatically selected file or `npm run night` for a local queue. Both keep patches local. The first queue ranks files by churn and any configured SonarQube coverage and issues. Later queues prioritize unresolved boundaries from completed runs at the same revision. Invoking `night` again detects a live shift, resumes a matching interrupted automatic plan across midnight while its original budget remains, or skips a plan finished on the same UTC day.
+After [setting up Tirion and a trusted checkout](#run-with-tirion), run one command to start the local supervisor.
 
-For scheduled shifts, edit [gremlin.config.json](gremlin.config.json). **The supplied config enables publication.** Set `"publish": false` for local work or configure [your own target and gate](#optional-github-and-sonarqube-cloud) first. The target defaults to `../GremlinTarget`, the limit is 104 files, and the budget is eight hours. The scheduler uses local time. The CLI accepts `id`, `target`, `file`, `limit`, `hours`, `deep`, `publish` and `characterize` from the JSON. Command-line options take precedence. Only the scheduler reads `start.hour`.
+```sh
+npm run watch
+```
+
+It checks immediately and every ten minutes while the terminal stays open. It starts the local queue, resumes an interrupted worker and skips a live owner. Five consecutive failed launches for a shift stop automatic restarts. Ctrl+C stops the foreground supervisor. No service is installed. Use the scheduled option below for recovery after the host restarts.
+
+For a single unattended run, use `npm run night`. For one automatically selected file, use `npm run pilot`. These commands keep patches local. A new queue ranks files by churn, configured SonarQube findings and previous results for the same revision. A second night command can finish pending work on a completed same-day queue without replaying the original file list.
+
+### Automatic follow-up
+
+On a local deep night or scheduled shift, the crew scans its own saved receipts. It records the reason before taking action. No developer prompt or hand-written file list is needed.
+
+| Finding | Automatic action | When the crew stops |
+| --- | --- | --- |
+| Invalid inputs, failed probes or a weak test | Recheck documented types, retain usable cases and send the failure to Tirion. Probe up to three surviving behavioral mutations in each round. | Two rounds, the time budget or a verified result. |
+| Timed-out mutation | Replay just that replacement in a disposable checkout with a 192 MB heap and a 5.5 second timeout. Restore the source on exit. | A repeat timeout or incomplete result blocks the file. Only conclusive replays qualify for a fresh Stryker baseline. |
+| Provider failure | Keep checkpoints and wait before retrying. | Follow-up waits are bounded. Expired credentials still require sign-in. |
+| Delayed PR analysis in an explicitly published run | Recheck the verified tree and the current PR head. Send a confirmed failed draft gate to Tirion under the original revision limit. | Five additional gate checks, a changed tree, a closed PR or the deadline. |
+
+Open `runs/<id>/follow-up/index.html` for the decision and current outcome for each file. The original shift log and the follow-up journal are separate. A locally verified patch must improve mutation detection with no lost detections, pass the complete supported suite three times and stay within the test-only diff. A developer still decides whether the expected behavior is correct and whether to merge. No command auto-merges. An unchanged suite failure, an unsupported function or no remaining behavioral survivor can block a repair. Characterization and fixed demos are outside this pass.
+
+### Optional host schedule
+
+For scheduled shifts, edit [gremlin.config.json](gremlin.config.json). The supplied config keeps patches local. Only enable publication for [a repository you control](#optional-github-and-sonarqube-cloud) with both credentials configured. The target defaults to `../GremlinTarget`, the limit is 104 files, and the budget is eight hours. The scheduler uses local time. The CLI accepts `id`, `target`, `file`, `limit`, `hours`, `deep`, `publish` and `characterize` from the JSON. Command-line options take precedence. Only the scheduler reads `start.hour`.
 
 ```sh
 # Immediate local check using the same settings, with publishing disabled
@@ -62,7 +85,7 @@ Run `mkdir -p runs` once before enabling redirection. Put this line in your cron
 
 On Windows, use Task Scheduler to run the absolute path to `node.exe` with argument `scripts/nightly.mjs`. Set **Start in** to the repository root, repeat every ten minutes indefinitely starting on the hour and prevent overlapping instances. Keep the machine awake. Use your own host for overnight work. [GitHub-hosted jobs have a six-hour execution limit](https://docs.github.com/en/actions/reference/limits).
 
-The first check during 23:00–23:09 starts a shift. The marker `runs/.active-shift` stores the local date, UTC-based ID and restart count. A live PID prevents a second worker. A later check resumes unfinished work within budget even outside the start window. Once its budget expires the next scheduled night starts a fresh plan. The prior log and checkpoints stay intact. After five restarts the scheduler stops with exit code 1. Inspect the logs and correct the failure before retiring that marker. Temporary provider failures retry after five and ten minutes within the original budget. Quota, access and configuration failures stop the queue immediately. A provider block leaves a partial report and a shift_blocked event. Scheduled retries pause until the next night. After restoring access, rerun the same night command to resume within budget. The one-file pilot always starts fresh. Keep the same checkout, HEAD, settings and Sonar project for a resume. A finished run remains closed, including when its time budget expired.
+The first check during 23:00–23:09 starts a shift. The marker `runs/.active-shift` stores the local date, UTC-based ID and restart count. A live PID prevents a second worker. A later check resumes unfinished work within budget even outside the start window. Once its budget expires the next scheduled night starts a fresh plan. The prior log and checkpoints stay intact. After five restarts the scheduler stops with exit code 1. Inspect the logs and correct the failure before retiring that marker. Temporary provider failures retry after five and ten minutes within the original budget. Quota, access and configuration failures stop the queue immediately. A provider block leaves a partial report and a shift_blocked event. Scheduled retries pause until the next night. After restoring access, rerun the same night command to resume within budget. The one-file pilot always starts fresh. Keep the same checkout, HEAD, settings and Sonar project for a resume. The original file queue stays closed. The supervisor checks for unfinished follow-up within the same budget.
 
 The optional HTTPS webhook in [.env.example](.env.example) sends a compact summary to Discord or a service accepting a JSON `text` field. It includes file names, outcomes and review links. A successful delivery creates `report.sent`. Inspect `runs/<id>/index.html` and `brief.md` locally for full details.
 
@@ -147,7 +170,7 @@ Targets should expose synchronous default-export functions with JSON arguments a
 1. Connect the crew repo and your **own** target to [SonarQube Cloud](https://sonarcloud.io). Set the crew repository's Actions variables SONAR_ORGANIZATION and SONAR_PROJECT_KEY, and secret SONAR_TOKEN. The included workflow runs tests and recovery, uploads coverage, waits on the gate and fails if configuration is missing. Disable duplicate automatic analysis. Require the gate in branch protection.
 2. The runtime reads the **target** project key and optional Sonar token from .env. Scout verifies the latest analysis matches the target Git revision before reading metrics, then confirms the analysis stayed unchanged. Use a separate project for the benchmark. Never point the target at GremlinCrew’s own project. With no key Scout uses Git history and local results. Configure PR analysis and SonarCloud GitHub checks on your target, including draft PRs. A draft with no check stays held.
 3. For publication to your own authorized repo, also set GREMLIN_REPO, GREMLIN_BASE, GITHUB_TOKEN and SONAR_TOKEN. The token needs contents and pull request write access and checks read access. Use `--no-publish` for local evaluation with the supplied config. There is no automatic merge.
-4. The publisher requires the current remote base commit, checks for an existing branch and PR, writes only the generated test, verifies the remote tree, and opens a draft. It checks the SonarCloud GitHub check on the exact head together with the SonarQube Cloud PR quality gate. Failed analysis goes back to Tirion for up to two revisions. Pending or unverifiable results remain held. The default 24 polls span about six minutes. At closeout the crew rechecks held drafts against the reviewed tree and current head. Inspect any remaining holds manually. Do not overwrite someone else's work.
+4. The publisher requires the current remote base commit, checks for an existing branch and PR, writes only the generated test, verifies the remote tree, and opens a draft. It checks the SonarCloud GitHub check on the exact head together with the SonarQube Cloud PR quality gate. Failed analysis goes back to Tirion for up to two revisions. Pending or unverifiable results remain held. The default 24 polls span about six minutes. At closeout the crew rechecks held drafts against the reviewed tree and current head. For an already non-draft PR with no Sonar app check, a read-only check compares the Sonar project, PR URL, source and target branches, exact head and gate across two reads. This cannot promote a draft. A conflicting or incomplete check stays pending.
 
 Keep raw runs private. They contain copies of source files and Git data. Export only reviewed reports and redacted logs. See [BUILD.md](BUILD.md) for the implementation record and [DEMO.md](DEMO.md) for the recording plan.
 

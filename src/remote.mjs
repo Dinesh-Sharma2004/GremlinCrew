@@ -1,4 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
+import { confirmedAnalysis } from './analysis-match.mjs';
 import { prBody } from './pr-body.mjs';
 
 const sonarBase = 'https://sonarcloud.io/api/';
@@ -123,11 +124,20 @@ async function markReady(gh, pr) {
     throw Error('PR promotion not confirmed');
 }
 
-async function readGate(gh, api, project, number, sha) {
+async function readGate(gh, api, project, number, sha, existing) {
   const checks = await gh('/commits/' + sha + '/check-runs');
   if (!Array.isArray(checks?.check_runs)) return null;
   // A green first page cannot establish agreement across a partial list.
   if (checks.total_count != null && checks.total_count !== checks.check_runs.length) return null;
+  // An already-open, non-draft PR can be verified read-only in the absence of app decoration.
+  // Never promote a draft, override a conflicting check, or accept an incomplete page here.
+  if (
+    existing &&
+    checks.total_count === checks.check_runs.length &&
+    !checks.check_runs.some((c) => c?.app?.id === 12526 || /sonar/i.test(c?.name ?? ''))
+  ) {
+    return confirmedAnalysis(api, project, existing.repo, existing.pr);
+  }
   if (!checks.check_runs.some((c) => sonarCheck(c, sha) && c.status === 'completed')) return null;
   const status = await api('qualitygates/project_status', {
     projectKey: project,
@@ -254,7 +264,7 @@ export function publisher(
 
 export function recheck({ repo, project, revision: expectedBase }, { github, api = sonar } = {}) {
   const gh = connect(repo, github);
-  return async function check(number, tree) {
+  return async function check(number, tree, withIssues = false) {
     const pr = await gh('/pulls/' + number);
     if (pr.state !== 'open') return { gate: 'closed', ready: false };
     const sha = pr.head?.sha;
@@ -263,9 +273,15 @@ export function recheck({ repo, project, revision: expectedBase }, { github, api
     if (expectedBase && expectedBase !== revision) throw Error('PR base changed since review');
     const commit = await gh('/git/commits/' + sha);
     if (!tree || commit.tree?.sha !== tree) throw Error('PR tree differs from local review');
-    const gate = (await readGate(gh, api, project, number, sha)) ?? 'pending';
+    const gate = (await readGate(gh, api, project, number, sha, { repo, pr })) ?? 'pending';
+    if (gate === 'ERROR' && withIssues && pr.draft === true) {
+      const issues = await gateIssues(api, project, number);
+      const current = await unchangedPull(gh, number, sha, revision);
+      if (current.draft === true) return { gate, ready: false, issues };
+    }
     if (gate !== 'OK') return { gate, ready: false };
     const fresh = await unchangedPull(gh, number, sha, revision);
+    if (fresh.draft && !pr.draft) return { gate: 'pending', ready: false };
     if (fresh.draft) await markReady(gh, pr);
     return { gate, ready: true };
   };

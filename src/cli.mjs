@@ -12,7 +12,9 @@ import { lockTarget } from './lock.mjs';
 import { checkRunningTarget, chooseShift, previousResults, prioritize } from './night.mjs';
 import { rank } from './scout.mjs';
 import { journal, save, load } from './journal.mjs';
-import { processFile } from './crew.mjs';
+import { processFile, createCrew } from './crew.mjs';
+import { setTimeout as pause } from 'node:timers/promises';
+import { followUp } from './followup.mjs';
 
 const configTypes = {
   id: 'string',
@@ -136,7 +138,16 @@ export function prepareShift(input, now = Date.now, root = process.cwd()) {
   validateBudget(args);
   const target = args.demo ? join(dir, 'fixture') : (targetPath ?? targetFolder(args.target, root));
   const skip = decision?.action === 'busy' || decision?.action === 'complete';
-  return { args, automatic, revisionAtStart, id, dir, target, skip };
+  return {
+    args,
+    automatic,
+    revisionAtStart,
+    id,
+    dir,
+    target,
+    skip,
+    completed: decision?.action === 'complete',
+  };
 }
 
 function acquire(lock) {
@@ -368,6 +379,28 @@ function printFailures(rows, errors) {
   process.exitCode = 1;
 }
 
+async function handleGate(shift, row, result) {
+  const { settings, dir, publish, deadline } = shift;
+  if (result.ready && result.gate === 'OK') return { ...row, status: 'ready', gate: 'OK', reason: null };
+  if (result.gate === 'closed')
+    return { ...row, status: 'rejected', gate: 'closed', reason: 'Pull request closed' };
+  if (!publish || result.gate !== 'ERROR' || !Array.isArray(result.issues) || Date.now() >= deadline)
+    return null;
+  const item = shift.saved.queue.find((x) => x.file === row.file);
+  if (!item || receiptPaths(dir, item, settings.revision).key !== row.key)
+    throw Error('Unrecognized gate receipt');
+  const crew = createCrew({
+    ...settings,
+    item,
+    dir: join(dir, row.key),
+    id: shift.id,
+    key: row.key,
+    publish,
+    deadline,
+  });
+  return crew.recordLateFailure(row, result.issues);
+}
+
 export async function sweep(shift, remote) {
   const { report, settings, log, dir } = shift;
   for (const row of report.rows) {
@@ -386,9 +419,10 @@ export async function sweep(shift, remote) {
       )
         throw Error('Invalid review link');
       const check = (await remote()).recheck(settings);
-      const { gate, ready } = await check(number, row.tree);
-      if (ready && gate === 'OK') {
-        const updated = { ...row, status: 'ready', gate, reason: null };
+      const result = await check(number, row.tree, true);
+      const { gate, ready } = result;
+      const updated = await handleGate(shift, row, result);
+      if (updated) {
         save(join(dir, row.key, 'receipt.json'), updated);
         Object.assign(row, updated);
       }
@@ -399,9 +433,25 @@ export async function sweep(shift, remote) {
   }
 }
 
-async function finishShift(shift, errors, { now, notify, remote }) {
+export async function revisitGates(shift, { now, remote, sleep = pause }) {
+  const { deadline, report, dir } = shift;
+  const folder = join(dir, 'gate-checks');
+  const state = join(folder, 'progress.json');
+  let checks = load(state)?.checks ?? 0;
+  while (checks < 5 && report.rows.some((row) => row.status === 'held' && row.pr)) {
+    if (checks) {
+      const delay = 30000 * 2 ** (checks - 1);
+      if (now() + delay >= deadline) break;
+      await sleep(delay);
+    }
+    if (now() >= deadline) break;
+    await sweep({ ...shift, log: journal(folder).log }, remote);
+    save(state, { checks: ++checks });
+  }
+}
+async function finishShift(shift, errors, { now, notify, remote, sleep }) {
   const { dir, saved, report, deadline, read, log } = shift;
-  if (shift.publish && !read().some((e) => e.kind === 'shift_finished')) await sweep(shift, remote);
+  if (shift.publish) await revisitGates(shift, { now, remote, sleep });
   if (!read().some((e) => e.kind === 'shift_finished'))
     log('shift_finished', {
       files: report.rows.length,
@@ -425,7 +475,7 @@ async function finishShift(shift, errors, { now, notify, remote }) {
 
 export async function main(input, services) {
   const shift = prepareShift(input, services.now, services.root);
-  if (shift.skip) {
+  if (shift.skip && !shift.completed) {
     console.log('Existing shift · no duplicate work started.', join(shift.dir, 'index.html'));
     return;
   }
@@ -447,8 +497,21 @@ async function runLocked(shift, services) {
   try {
     const { log, read } = journal(shift.dir);
     const planned = await planShift({ ...shift, log, read }, services);
-    const errors = await runQueue(planned, services);
-    await finishShift(planned, errors, services);
+    if (shift.completed) {
+      planned.report = load(join(shift.dir, 'report.json'));
+      if (!planned.report) throw Error('Missing completed report');
+    } else {
+      const errors = await runQueue(planned, services);
+      await finishShift(planned, errors, services);
+    }
+    if (shift.args.night || shift.args.config) {
+      const pending = await followUp(planned, services);
+      if (pending) {
+        const { render } = await import('./report.mjs');
+        render(shift.dir, { ...planned.report, followUp: pending.counts });
+        console.log('Follow-up', pending.counts, join(shift.dir, 'follow-up', 'index.html'));
+      }
+    }
   } finally {
     unlinkSync(lock);
   }

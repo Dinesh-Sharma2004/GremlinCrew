@@ -16,6 +16,7 @@ export function render(dir, report) {
         ? '</header><p class="wrap" role="note">' + characterizationNotice + '</p>'
         : '</header>',
     )
+    .replace('<!--FOLLOW_UP-->', report.followUp ? '<a href="follow-up/index.html">Follow-up queue</a>' : '')
     .replace('<!--STYLES-->', () => '<style>' + ui('brief.css') + '</style>')
     .replace('<!--APP-->', () => '<script>' + ui('app.js') + '</script>')
     .replace('<!--DATA-->', () => '<script id="evidence" type="application/json">' + data + '</script>');

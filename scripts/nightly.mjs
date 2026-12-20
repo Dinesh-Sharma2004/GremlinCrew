@@ -41,7 +41,12 @@ function currentShift(marker, runs, alive, now) {
   const plan = load(join(dir, 'plan.json'));
   const expired = plan && now.getTime() >= plan.started + plan.settings.hours * 3600000;
   const running = hasLiveLock(dir, alive);
-  const finished = isFinished(dir) || (!running && (expired || providerPaused(dir)));
+  const needsFollowUp =
+    plan?.settings.deep &&
+    !plan.settings.repo &&
+    !plan.settings.characterize &&
+    !existsSync(join(dir, 'follow-up', 'finished.json'));
+  const finished = (isFinished(dir) && !needsFollowUp) || (!running && (expired || providerPaused(dir)));
   return {
     state,
     finished,

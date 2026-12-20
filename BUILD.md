@@ -72,3 +72,9 @@ GitHub's actual SonarQube check on d88d024 used app ID 12526, owner SonarSource 
 Manual review found a numeric string in the gamma proposal. Comments and a local cutoff constant separated the parameter documentation from the function. Tirion Build session sess_9823f8d7744f4a01 drafted recognition of those gaps and documented function returns. The independent assistant restricted intervening constants to uppercase integer literals and added negative tests against unrelated declarations.
 
 Tirion Build session sess_649c31d8b8daf9d8 drafted the pinned benchmark scanner workflow. The independent assistant verified the target and the official action revisions, supplied the public project key, ran the authorized GitHub Actions job, and compared the PR's SonarQube analysis SHA to the tested commit. See [the gate evidence](EVIDENCE.md#test-only-pull-request).
+
+## Automatic follow-up
+
+Tirion Build with OpenAI drafted the isolated replay in sess_1f49818bd1f3aeec, triage rules in sess_157f62e4f61862cf, retry states in sess_2797bdae7601e91d, local supervisor in sess_b09c49163c182b1f and queue view in sess_132a17e8cff72ff0. It drafted direct Sonar analysis matching in sess_becbce26c0ea316d and count validation in sess_145c94a85aa45629.
+
+The independent assistant integrated these components with the Omega workflow, revised parsing and recovery rules, added the feedback loop and tests, and checked the real benchmark PR in read-only mode. The initial 104-file run predates this follow-up. Follow-up results remain separate from the original shift duration and counts.

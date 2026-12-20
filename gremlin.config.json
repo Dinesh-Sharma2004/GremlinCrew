@@ -3,7 +3,7 @@
   "limit": 104,
   "hours": 8,
   "deep": true,
-  "publish": true,
+  "publish": false,
   "start": {
     "hour": 23
   }
